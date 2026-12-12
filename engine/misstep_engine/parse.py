@@ -76,11 +76,26 @@ class Parsed:
     latex: str
 
 
+def _bars_to_abs(s: str) -> str:
+    """Read |u| as abs(u): bars are paired left to right (no nesting)."""
+    if "|" not in s or s.count("|") % 2:
+        return s
+    out, open_ = [], False
+    for ch in s:
+        if ch == "|":
+            out.append(" abs(" if not open_ else ")")
+            open_ = not open_
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def normalize(text: str) -> str:
     """Normalize unicode and whitespace; keep the string otherwise intact."""
     s = text.strip()
     for k, v in _UNICODE.items():
         s = s.replace(k, v)
+    s = _bars_to_abs(s)
     s = s.replace("[", "(").replace("]", ")")
     s = re.sub(r"\s+", " ", s)
     return s

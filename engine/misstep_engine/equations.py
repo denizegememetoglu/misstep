@@ -8,7 +8,7 @@ from typing import List, Optional, Tuple
 import sympy as sp
 
 from . import numeric as nm
-from .diagnose import Diag, algebra_diagnosis, make
+from .diagnose import Diag, algebra_diagnosis, factor_sign_diag, make, quad_diag
 from .forms import flat_add
 from .parse import ParseError, normalize, parse_equation, parse_math, to_latex
 from .printer import fmt
@@ -25,6 +25,7 @@ class SolLine:
     raw_eq: Optional[sp.Eq] = None  # written form
     decimal: bool = False
     latex: str = ""
+    raw_values: List[sp.Expr] = field(default_factory=list)
 
 
 def _split_top(s: str) -> List[str]:
@@ -67,6 +68,7 @@ def parse_solve_line(text: str, var: str = "x") -> SolLine:
     if not pieces:
         raise ParseError("empty input")
     values: List[sp.Expr] = []
+    raws: List[sp.Expr] = []
     decimal = False
     list_like = True
     for p in pieces:
@@ -89,6 +91,10 @@ def parse_solve_line(text: str, var: str = "x") -> SolLine:
             if "." in variant:
                 decimal = True
             values.append(parse_math(variant, var))
+            try:
+                raws.append(parse_math(variant, var, evaluate=False))
+            except ParseError:
+                raws.append(values[-1])
     if list_like and values:
         # remove duplicates (e.g. x = 3 or x = 3)
         uniq: List[sp.Expr] = []
@@ -96,7 +102,7 @@ def parse_solve_line(text: str, var: str = "x") -> SolLine:
             if not any(nm.equal(v, u, var) for u in uniq):
                 uniq.append(v)
         lx = r" \text{ or } ".join(f"{var} = {to_latex(v)}" for v in uniq)
-        return SolLine("list", uniq, decimal=decimal, latex=lx)
+        return SolLine("list", uniq, decimal=decimal, latex=lx, raw_values=raws)
     if len(pieces) != 1:
         # several equations joined by "or" (zero-product step): the solution set is the union
         xs = sp.Symbol(var)
@@ -229,15 +235,14 @@ def _refine(prev_raw: sp.Eq, prev_ev: sp.Eq, new_ev: sp.Eq, x: sp.Symbol) -> Opt
         smp = nm.Sampler(x.name, positive=nm.needs_positive(Lp) or nm.needs_positive(Ln))
         same_r = nm.equal(Rp, Rn, x.name)
         same_l = nm.equal(Lp, Ln, x.name)
-        for same, A, B in ((same_r, Lp, Ln), (same_l, Rp, Rn)):
-            if same and not (same_r and same_l):
-                va, vb = smp.val(A), smp.val(B)
-                if va is not None and vb is not None:
-                    c = nm.vec_ratio_const(vb, va)
-                    k = nm.vec_const(nm.vec_sub(vb, va))
-                    if (c is not None and abs(c - 1) > 1e-9 and abs(c) > 1e-9 and A.has(x)) or \
-                            (k is not None and abs(k) > 1e-9):
-                        return make("invalid_equation_step", 0.7, fmt(prev_ev))
+        if same_r != same_l:
+            # exactly one side changed: look for a slip on that side, else a one-sided operation
+            A, B, raw_side = (Lp, Ln, prev_raw.lhs) if same_r else (Rp, Rn, prev_raw.rhs)
+            d = algebra_diagnosis(raw_side, A, B, x)
+            if d is not None and d.type in ("sign_error", "distribution_error", "exponent_rule_error",
+                                            "fraction_error", "arithmetic_slip") and d.site != "scale":
+                return d
+            return make("invalid_equation_step", 0.7, fmt(prev_ev), site="oneside")
         if not same_r and not same_l:
             vR, vRn = smp.val(Rp), smp.val(Rn)
             vL, vLn = smp.val(Lp), smp.val(Ln)
@@ -279,7 +284,7 @@ def _refine(prev_raw: sp.Eq, prev_ev: sp.Eq, new_ev: sp.Eq, x: sp.Symbol) -> Opt
 
 
 def check_line(orig_eq: sp.Eq, orig_set: SolSet, line: SolLine, prev_raw: sp.Eq, prev_ev: sp.Eq,
-               x: sp.Symbol) -> Tuple[str, str, Optional[Diag], Optional[dict]]:
+               x: sp.Symbol, is_last: bool = True) -> Tuple[str, str, Optional[Diag], Optional[dict]]:
     """Returns (status, detail, diag, note); status is 'valid', 'invalid' or 'unverified'."""
     f0 = eq_to_f(orig_eq)
     if line.kind == "eq":
@@ -308,11 +313,22 @@ def check_line(orig_eq: sp.Eq, orig_set: SolSet, line: SolLine, prev_raw: sp.Eq,
         if not lost and not gained:
             return "valid", "", None, None
         is_list = line.kind in ("list", "empty")
+        if line.kind == "eq" and prev_ev is not None and line.eq.rhs == 0 and prev_ev.rhs == 0:
+            fd = factor_sign_diag(line.raw_eq.lhs, prev_ev.lhs, x)
+            if fd is not None:
+                return "invalid", "This line does not have the same solutions as the equation before it.", fd, None
         if lost and not gained:
             focus = prev_ev if prev_ev is not None else orig_eq
             d = make("lost_solution", 0.75, fmt(focus), site="eq" if line.kind == "eq" else "list")
             return "invalid", "This line has fewer solutions than the equation before it.", d, None
         if gained and not lost:
+            if is_list and not is_last and prev_ev is not None:
+                # candidate roots of the previous equation that the student will check next
+                pset = solve_real(eq_to_f(prev_ev), x)
+                if pset.kind == "finite" and not compare_sets(gained, pset.values, decimal)[0]:
+                    note = {"type": "check_roots", "text": "Check each candidate root in the original equation; "
+                                                            "some may not be solutions."}
+                    return "valid", "", None, note
             if is_list:
                 d = make("extraneous_solution", 0.75, fmt(gained[0]))
                 return "invalid", "This line lists a value that is not a solution of the original equation.", d, None
@@ -321,6 +337,15 @@ def check_line(orig_eq: sp.Eq, orig_set: SolSet, line: SolLine, prev_raw: sp.Eq,
             return "valid", "", None, note
         # changed in both directions
         d = None
+        if line.kind == "list" and len(line.values) >= 2 and prev_ev is not None:
+            qd = quad_diag(eq_to_f(prev_ev), list(line.values), x)
+            if qd is not None:
+                return "invalid", "The values on this line do not come from the equation before it.", qd, None
+        if lost and gained and len(lost) == len(gained):
+            neg, _ = compare_sets([-v for v in lost], gained, decimal)
+            if not neg:
+                return "invalid", "The values on this line have the wrong signs.", \
+                    make("sign_error", 0.75, fmt(prev_ev if prev_ev is not None else orig_eq), site="roots"), None
         new_eq, _ = line_eq(line, x)
         if new_eq is not None and prev_ev is not None:
             d = _refine(prev_raw, prev_ev, new_eq, x)

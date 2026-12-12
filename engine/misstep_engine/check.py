@@ -11,7 +11,7 @@ import sympy as sp
 from . import equations as eqs
 from . import hints as H
 from . import numeric as nm
-from .diagnose import Diag, algebra_diagnosis, make, rule_diagnosis, unknown
+from .diagnose import Diag, algebra_diagnosis, factor_sign_diag, make, rule_diagnosis, unknown
 from .parse import ParseError, normalize, parse_math, to_latex
 from .printer import fmt
 from .problem import Prob, is_finished, load_problem
@@ -72,6 +72,8 @@ def strip_prefix(text: str, pr: Prob) -> str:
 def parse_line(text: str, pr: Prob) -> Line:
     """Parse one expression line (derivative, integral, algebra problems)."""
     s = strip_prefix(text, pr)
+    if pr.type == "integral" and pr.var != "c":
+        s = re.sub(r"(?<![A-Za-z])c(?![A-Za-z])", "C", s)
     ev = parse_math(s, pr.var)
     try:
         raw = parse_math(s, pr.var, evaluate=False)
@@ -145,8 +147,10 @@ def _diagnose_expr(pr: Prob, line: Line, prev: Optional[Line]) -> Diag:
         deriv = nm.safe_diff(b0, x)
         d = algebra_diagnosis(pr.expr_raw, pr.expr_ev, deriv, x)
         if d and d.type in ("sign_error", "dropped_term", "arithmetic_slip"):
-            site = {"sign_error": "int-sign", "dropped_term": "int-dropped"}.get(d.type, "scale" if d.site == "scale" else "int-arith")
-            return make("integration_error", 0.6, d.focus, site=site)
+            if d.site == "scale":
+                return make("integration_error", 0.6, d.focus, site="scale")
+            site = {"sign_error": "int-sign", "dropped_term": "int-dropped"}.get(d.type, "int-arith")
+            return make(d.type, 0.6, d.focus, site=site)
         if prev is not None:
             p0 = prev.ev.subs(C_SYM, 0)
             d = algebra_diagnosis(prev.raw.subs(C_SYM, 0), p0, b0, x)
@@ -157,6 +161,8 @@ def _diagnose_expr(pr: Prob, line: Line, prev: Optional[Line]) -> Diag:
     raw = prev.raw if prev is not None else pr.expr_raw
     ev = prev.ev if prev is not None else pr.expr_ev
     d = algebra_diagnosis(raw, ev, bad, x)
+    if d is None:
+        d = factor_sign_diag(line.raw, ev, x)
     return d or unknown(ref_text)
 
 
@@ -254,7 +260,8 @@ def _check_solve_steps(pr: Prob, steps: List[str], out: List[dict], state: dict)
             out.append(_step(i, text, "", "unparseable", str(exc)))
             err = ("unparseable", i, str(exc))
             continue
-        status, detail, diag, note = eqs.check_line(pr.eq_ev, orig_set, line, prev_raw, prev_ev, x)
+        status, detail, diag, note = eqs.check_line(pr.eq_ev, orig_set, line, prev_raw, prev_ev, x,
+                                                       all(not str(t).strip() for t in steps[i + 1:]))
         if status == "invalid":
             out.append(_step(i, text, line.latex, "invalid", detail))
             err = ("incorrect", i, diag)
@@ -359,12 +366,19 @@ def _check(problem: dict, steps: list, level: int) -> dict:
         return _result("incomplete", out, None, None, _safe_hint(problem, hint, level), level, notes)
     if pr.type == "solve":
         if eqs.isolated(last):
+            from .forms import unreduced_value
+            if any(unreduced_value(v) for v in last.raw_values):
+                hint = H.incomplete_hint("roots_unsimplified", level, "")
+                return _result("incomplete", out, None, None, _safe_hint(problem, hint, level), level, notes)
             return _result("correct", out, None, None, None, level, notes)
         hint = H.incomplete_hint("not_isolated", level, "")
         return _result("incomplete", out, None, None, _safe_hint(problem, hint, level), level, notes)
     if pr.type == "integral":
         if C_SYM not in last.ev.free_symbols:
             notes.append({"type": "missing_constant", "text": "Remember the + C: an antiderivative is only defined up to a constant."})
+        from .forms import reducible_coeffs
+        if reducible_coeffs(last.raw):
+            notes.append({"type": "simplify_coefficients", "text": "Correct. You can still reduce the numeric fractions in the coefficients."})
         return _result("correct", out, None, None, None, level, notes)
     done, reason, focus = is_finished(pr, last.raw, last.ev)
     if state["last_status"] == "restatement":

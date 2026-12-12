@@ -113,12 +113,12 @@ def is_simplified(raw: sp.Basic, ev: sp.Basic, original_ev: sp.Basic, original_r
         return False
     if len(flat_add(raw)) > len(sp.Add.make_args(ev)):
         return False
-    if n_raw > ops(original_raw) and ops(ev) > ops(original_ev):
+    if n_raw > ops(original_raw) * 1.5 + 2 and ops(ev) > ops(original_ev) * 1.5 + 2:
         return False
     try:
-        if ev.has(sp.Pow) or ev.has(sp.Mul):
-            c = sp.cancel(ev)
-            if ops(c) + 1 < ops(ev) and c.is_rational_function():
+        if ev.is_rational_function() and ev.has(sp.Pow):
+            nu, de = sp.fraction(sp.together(ev))
+            if de != 1 and sp.gcd(sp.expand(nu), sp.expand(de)).free_symbols:
                 return False
     except Exception:
         pass
@@ -171,3 +171,43 @@ def first_unfactored(raw: sp.Basic):
         if len(fl2) != 1 or fl2[0][1] != 1 or (c2 not in (1, -1) and not b.is_Number):
             return b
     return None
+
+
+def reducible_coeffs(raw: sp.Basic) -> bool:
+    """True if the written form contains an integer fraction that can still be reduced (6x^3/3)."""
+    from math import gcd
+    if isinstance(raw, (sp.Add, sp.Mul, sp.Pow)):
+        if isinstance(raw, sp.Mul):
+            facs = flat_mul(raw)
+            ints = [abs(int(f)) for f in facs if f.is_Integer]
+            dens = [int(f.base) for f in facs if isinstance(f, sp.Pow) and f.exp == -1 and f.base.is_Integer]
+            if dens and ints and any(gcd(a, d) > 1 for a in ints for d in dens):
+                return True
+        return any(reducible_coeffs(a) for a in raw.args)
+    return False
+
+
+def unreduced_value(raw: sp.Basic) -> str:
+    """Reason why a written solution value is not in simplest form ('' if it is)."""
+    from math import gcd
+    for n in sp.preorder_traversal(raw):
+        if isinstance(n, sp.Pow) and n.exp == sp.Rational(1, 2) and n.base.is_Integer and n.base > 3:
+            if any(e >= 2 for e in sp.factorint(int(n.base)).values()):
+                return "radical"
+    if isinstance(raw, sp.Mul):
+        facs = flat_mul(raw)
+        dens = [int(f.base) for f in facs if isinstance(f, sp.Pow) and f.exp == -1 and f.base.is_Integer]
+        nums = [f for f in facs if not (isinstance(f, sp.Pow) and f.exp == -1)]
+        if dens:
+            d = dens[0]
+            coeffs = []
+            for f in nums:
+                for t in flat_add(f):
+                    c, _ = t.as_coeff_Mul()
+                    coeffs.append(abs(int(c)) if c.is_Integer else 1)
+            g = 0
+            for c in coeffs:
+                g = gcd(g, c)
+            if coeffs and g and gcd(g, d) > 1:
+                return "fraction"
+    return ""

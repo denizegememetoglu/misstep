@@ -40,6 +40,26 @@ HINTS: H = {
         "The shape of your line is right, but a constant factor seems off.",
         "Check every number you multiplied or divided by in this step.",
         "Which numeric factors did you apply to {focus}? Recompute them one by one."),
+    ("sign_error", "factor"): (
+        "Multiply your factors back out. Do you get the previous line?",
+        "Check the signs inside each bracket: they decide which numbers multiply and which add.",
+        "Multiply out {focus} with the other factor. Which sign has to change for the result to match?"),
+    ("sign_error", "quad"): (
+        "The values on this line do not come from the equation before it. Check the signs in your formula or factors.",
+        "Re-check each sign when you substitute the coefficients, especially for minus signs and the discriminant.",
+        "Look at {focus} in the equation: which sign does it carry in your calculation?"),
+    ("arithmetic_slip", "quad"): (
+        "The values on this line do not come from the equation before it. Check the numbers you substituted.",
+        "Redo the arithmetic under the root and in the denominator step by step.",
+        "Recompute the numbers that involve {focus}. What do you get?"),
+    ("exponent_rule_error", "div-drop"): (
+        "Check the exponents when you divide.",
+        "Dividing powers of the same base changes the exponent: the denominator's exponent does something to the top one.",
+        "In {focus}, what happens to the exponent of x on top when you divide by x?"),
+    ("exponent_rule_error", "div-add"): (
+        "Check the exponents when you divide.",
+        "When you divide powers with the same base, you do not add the exponents.",
+        "In {focus}, how do the exponents of x combine when dividing?"),
     ("distribution_error", None): (
         "Look at how you multiplied out the brackets.",
         "When a factor multiplies a sum, it has to multiply every term inside the brackets (distributive law).",
@@ -128,6 +148,30 @@ HINTS: H = {
         "A line should be an antiderivative, not the integrand itself.",
         "An antiderivative is a function whose derivative equals the integrand.",
         "Which function has {focus} as its derivative?"),
+    ("invalid_equation_step", "oneside"): (
+        "Compare the two sides of this line with the equation before it. Did both sides change in the same way?",
+        "Whatever you do to one side of an equation, you must do to the other side, and to every term of it.",
+        "Starting from {focus}, which operation did you apply? Did the other side get the same operation?"),
+    ("sign_error", "roots"): (
+        "Check the signs of the values you listed. Try putting one back into the equation.",
+        "If a factor looks like (x - a), which value of x makes that factor zero?",
+        "Look at {focus}: for each factor, which value of x makes it equal to zero?"),
+    ("sign_error", "int-sign"): (
+        "Differentiate your line and compare with the integrand. Do the signs agree?",
+        "The derivative of your line should give back the integrand exactly, including signs.",
+        "Differentiate the part of your line that comes from {focus}. Which sign do you get?"),
+    ("dropped_term", "int-dropped"): (
+        "Differentiate your line and compare with the integrand. Is every part there?",
+        "Every term of the integrand needs its own antiderivative.",
+        "Did you integrate {focus}? What is its antiderivative?"),
+    ("arithmetic_slip", "int-arith"): (
+        "Differentiate your line and compare with the integrand. Do the numbers agree?",
+        "A numeric factor in your antiderivative is off.",
+        "Differentiate the part of your line that comes from {focus}. Do the numbers match?"),
+    ("integration_error", "usub"): (
+        "Look at the factors of the integrand. Is one of them related to the derivative of another part?",
+        "When a factor is the derivative of the inside of another function, a substitution u = (inside) absorbs it. It should not stay as a factor.",
+        "In {focus}, what is the derivative of the inside function, and what does it do to the integral?"),
     ("invalid_equation_step", None): (
         "Compare the solutions of this equation with the one before it. Did the step keep them the same?",
         "Whatever you do to one side of an equation, you must do to the other side.",
@@ -177,6 +221,10 @@ INCOMPLETE = {
         "Correct so far, but x is not alone yet.",
         "Keep going until your last line has the form x = a number (or several numbers).",
         "Which operation gets x alone in {focus}?"),
+    "roots_unsimplified": (
+        "Your roots are right, but they are not in simplest form yet.",
+        "Look for a radical that contains a perfect square, or a fraction whose top and bottom share a factor.",
+        "Can the radical or the fraction in your last line be simplified further?"),
     "empty": (
         "Write your first step on the first line.",
         "Each line should be one small step that keeps the value the same.",

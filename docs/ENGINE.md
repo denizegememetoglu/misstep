@@ -16,6 +16,15 @@ Public API: `engine/misstep_engine/api.py`, shapes in `docs/CONTRACT.md`. The AP
 | `hints.py`, `spoiler.py`, `printer.py` | hints, spoiler guard, student-notation printer |
 | `check.py` | step loop and result assembly |
 
+## Input conventions added by the engine (parse.py)
+
+- Names are split before parsing, longest match first: `6xcos(3x^2)` is `6 x cos(3x^2)`, `xsinx` is `x sin(x)`, `2sinxcosx` is `2 sin(x) cos(x)`, `arcsinx` is `asin(x)`, `lnx`, `sqrtx`, `expx`. Upper case function names are accepted.
+- A function name without brackets takes the number/variable/power run right after it and stops at `+`, `-`, `*`, `/` or the next function: `sin2x` and `sin 2x` are `sin(2x)`, `sin3x^2` is `sin(3x^2)` (so `sinx^2` is `sin(x^2)`; write `sin^2 x` or `sin(x)^2` for the square), `sin x cos x` is `sin(x) cos(x)`, `ln x^2` is `ln(x^2)`.
+- Unknown words are rejected instead of multiplied letter by letter: `I don't recognize 'wrong'. Use x as the variable.`; a single foreign letter gives `This problem only uses the variable x, not 'y'.`
+- `|u|` is `abs(u)` (`3ln|x|`); in integral problems a lowercase `c` is the constant.
+- Line prefixes are stripped (check.py): a leading `=`, labels such as `f'(x) =`, `y' =`, `dy/dx =`, `F(x) =`, `∫...dx =`, and a left side that restates the problem (`d/dx(sin(3x^2)) =` for derivatives, the problem expression for simplify/expand/factor). Any other equation inside a non-solve line is an input error.
+- Solution lines: `x = 2 or x = -3`, `x = 2, 3`, `x = ±3`, `no solution`, and zero-product lines such as `x - 1 = 0 or x + 2 = 0`. Final roots with an unsimplified radical or reducible fraction (`(4 ± √12)/2`) are `incomplete`; reducible integer coefficients in a correct integral (`6x^3/3`) give the note `simplify_coefficients`.
+
 ## Checking per type
 
 - simplify / expand / factor: every line must equal the problem expression. Last line must be in the asked form, otherwise `incomplete`. Expanded: no product or power of a sum, like terms combined. Factored: every base irreducible over the rationals, no content left inside brackets, factor multiset equal to `sympy.factor`. Simplified: not more complex than the input, no obvious like terms or cancellation, within 1.5x the best of cancel/trigsimp/factor (lenient on taste).
@@ -56,7 +65,7 @@ Three levels per diagnosis site (nudge, name the rule, point at the exact piece 
 
 ## Performance
 
-CPython warm: typically 10 to 120 ms per check, up to about 400 ms for radical equations. Pyodide 314.0.8 loads SymPy 1.14.0, warm checks 10 to 70 ms (381 ms for a radical solve), engine import about 12 s cold (mostly SymPy).
+CPython warm: typically 10 to 120 ms per check, up to about 400 ms for radical equations. Pyodide 314.0.8 (Python 3.14.2) loads SymPy 1.14.0 and gives identical results to CPython on all tested cases; warm checks 20 to 70 ms (up to about 1.3 s for a radical solve on a loaded laptop), first check about 0.9 s, cold start 22 to 27 s (engine import about 13 s, mostly SymPy).
 
 ## Known limitations
 

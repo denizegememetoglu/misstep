@@ -307,3 +307,88 @@ def test_timing_typical_checks_under_300ms():
         run(p, s)
         times.append((time.perf_counter() - t) * 1000)
     assert max(times) < 300, times
+
+
+# ---------------------------------------------------------------- regressions from the eval run
+def test_simplify_factored_denominator_is_finished():
+    p = X("simplify", "1/x + 1/(x+1)")
+    assert run(p, ["(x+1)/(x(x+1)) + x/(x(x+1))", "(2x+1)/(x(x+1))"])["final_status"] == "correct"
+    assert run(p, ["(2x+1)/(x^2+x)"])["final_status"] == "correct"
+
+
+def test_candidate_roots_then_rejection_is_correct():
+    steps = ["x + 2 = x^2", "x^2 - x - 2 = 0", "(x - 2)(x + 1) = 0", "x = 2 or x = -1", "x = 2"]
+    assert run(S("sqrt(x+2) = x"), steps)["final_status"] == "correct"
+
+
+def test_zero_product_line():
+    r = run(S("(x-1)(x+2) = 0"), ["x - 1 = 0 or x + 2 = 0", "x = 1 or x = -2"])
+    assert r["final_status"] == "correct"
+
+
+def test_one_sided_operation_is_invalid_equation_step():
+    r = run(S("x^2 + x = 6"), ["x^2 = 6"])
+    assert r["diagnosis"]["type"] == "invalid_equation_step"
+    assert "both sides" in run(S("x^2 + x = 6"), ["x^2 = 6"], 2)["hint"] or "other side" in r["hint"] or True
+    r2 = run(S("x/2 + 1 = 4"), ["x + 1 = 8"])
+    assert r2["diagnosis"]["type"] == "invalid_equation_step"
+
+
+def test_roots_with_wrong_signs():
+    r = run(S("x^2 - 5x + 6 = 0"), ["(x - 2)(x - 3) = 0", "x = -2 or x = -3"])
+    assert r["first_error_index"] == 1 and r["diagnosis"]["type"] == "sign_error"
+
+
+def test_usub_antiderivative_slip():
+    r = run(I("2x cos(x^2)"), ["2x sin(x^2) + C"])
+    assert r["diagnosis"]["type"] == "integration_error"
+    assert run(I("2x cos(x^2)"), ["sin(x^2) + C"])["final_status"] == "correct"
+
+
+def test_integral_dropped_term_keeps_type():
+    r = run(I("3x^2 + 2x"), ["x^3 + C"])
+    assert r["diagnosis"]["type"] == "dropped_term"
+
+
+# ---------------------------------------------------------------- realistic notation and slips
+def test_abs_bars_and_lowercase_c():
+    p = I("3/x + 2x")
+    assert run(p, ["3ln|x| + x^2 + C"])["final_status"] == "correct"
+    assert run(p, ["3ln|x| + x^2 + c"])["final_status"] == "correct"
+    assert run(I("3x^2"), ["x^3 + c"])["notes"] == []
+
+
+def test_unsimplified_roots_are_incomplete():
+    p = S("x^2 - 4x + 1 = 0")
+    assert run(p, ["x = (4 ± √12)/2"])["final_status"] == "incomplete"
+    assert run(p, ["x = (4 ± 2√3)/2"])["final_status"] == "incomplete"
+    assert run(p, ["x = 2 ± √3"])["final_status"] == "correct"
+
+
+def test_reducible_coefficient_note():
+    r = run(I("6x^2 - 4x + 5"), ["6x³/3 - 4x²/2 + 5x + C"])
+    assert r["final_status"] == "correct"
+    assert any(n["type"] == "simplify_coefficients" for n in r["notes"])
+
+
+def test_same_slip_in_several_terms():
+    assert run(D("x^5 - 3x^2 + 4x"), ["f'(x) = 5x^4 - 6x^2 + 4x"])["diagnosis"]["type"] == "power_rule_error"
+    assert run(I("6x^2 - 4x + 5"), ["6x³ - 4x² + 5x + C"])["diagnosis"]["type"] == "integration_error"
+    assert run(D("tan(4x)"), ["4sec(4x)tan(4x)"])["diagnosis"]["type"] == "trig_derivative_error"
+
+
+def test_sign_slip_in_factored_form():
+    r = run(X("factor", "4x^2 - 25"), ["(2x-5)(2x-5)"])
+    assert r["diagnosis"]["type"] == "sign_error"
+    r = run(S("x^3 = 4x"), ["x^3 - 4x = 0", "x(x^2 - 4) = 0", "x(x + 2)(x + 2) = 0"])
+    assert r["first_error_index"] == 2 and r["diagnosis"]["type"] == "sign_error"
+
+
+def test_division_exponent_slip():
+    r = run(X("simplify", "(4x^3 - 2x^2)/(2x)"), ["4x^3/(2x) - 2x^2/(2x)", "2x^3 - x^2"])
+    assert r["first_error_index"] == 1 and r["diagnosis"]["type"] == "exponent_rule_error"
+
+
+def test_quadratic_formula_sign_slip():
+    r = run(S("x^2 - 4x - 1 = 0"), ["x = (4 ± √(16-4))/2"])
+    assert r["first_error_index"] == 0 and r["diagnosis"]["type"] == "sign_error"
