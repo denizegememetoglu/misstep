@@ -32,14 +32,31 @@ def latex_preview(text: str, var: str = "x") -> dict:
                 return {"ok": True, "latex": line.latex, "error": None}
             except ParseError:
                 pass
-            expr = parse_equation(s, var, evaluate=False)
-        else:
-            expr = parse_math(s, var, evaluate=False)
-        return {"ok": True, "latex": to_latex(expr), "error": None}
+        return {"ok": True, "latex": _preview_latex(s, var), "error": None}
     except ParseError as exc:
         return {"ok": False, "latex": "", "error": str(exc)}
     except Exception as exc:
         return {"ok": False, "latex": "", "error": f"I could not read '{text}'. Check the brackets and operators, for example 3(x + 2)^2."}
+
+
+def _preview_parse(s: str, var: str):
+    if "=" in s:
+        return parse_equation(s, var, evaluate=False, allow_integrals=True)
+    return parse_math(s, var, evaluate=False, allow_integrals=True)
+
+
+def _preview_latex(s: str, var: str) -> str:
+    """LaTeX for the line preview. Also reads ``∫ f dx`` and a constant of integration
+    written as K or k, the way the checker reads lines of an integral problem."""
+    try:
+        return to_latex(_preview_parse(s, var))
+    except ParseError:
+        used = set(re.findall(r"(?<![A-Za-z])([CcKk])(?![A-Za-z])", s)) - {var}
+        if len(used) != 1 or not used <= {"K", "k"}:
+            raise
+        letter = used.pop()
+        lx = to_latex(_preview_parse(re.sub(r"(?<![A-Za-z])%s(?![A-Za-z])" % letter, "C", s), var))
+        return re.sub(r"(?<![A-Za-z\\])C(?![A-Za-z])", letter, lx)
 
 
 def check_solution(problem: dict, steps: list, hint_level: int = 1) -> dict:

@@ -308,6 +308,10 @@ INCOMPLETE = {
         "Your lines are correct so far, but the derivative is not finished yet.",
         "Your last line still contains an unevaluated d/dx. Which part can you still work out?",
         "Work out {focus}. What do you get?"),
+    "unevaluated_integral": (
+        "Your lines are correct so far, but there is still an integral left to work out.",
+        "Your last line still contains an integral sign. Which antiderivative do you know for what is inside it?",
+        "Work out {focus}. What do you get?"),
     "restated": (
         "You have restated the problem. Now take the first real step.",
         "Which differentiation rule fits the shape of the expression?",

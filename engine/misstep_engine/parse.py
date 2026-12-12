@@ -167,6 +167,34 @@ def rewrite_derivatives(s: str, var: str = "x") -> str:
         s = s[:m.start()] + f"Derivative(({inner}), {var})" + s[close_idx + 1:]
 
 
+_INT_SIGN = re.compile(r"∫|(?<![A-Za-z])(?:integral\s+of|integral|int)(?![A-Za-z])", re.IGNORECASE)
+
+
+def rewrite_integrals(s: str, var: str = "x") -> str:
+    """Turn ``∫ f dx`` (also ``int f dx``, ``integral of f dx``) into ``Integral((f), x)``.
+
+    Lets a line in the middle of integration by parts keep an integral that is still to be
+    worked out, for example ``x e^x - ∫ e^x dx``. The innermost integral is rewritten first."""
+    end = re.compile(r"d\s*" + re.escape(var) + r"(?![A-Za-z0-9_])")
+    signs = list(_INT_SIGN.finditer(s))
+    if len(signs) > 10:
+        raise ParseError("This line has too many integral signs for me to read.")
+    # last sign first: each rewrite only changes text after it, so earlier matches stay valid
+    # and the inserted name "Integral" is never read as a new sign
+    for m in reversed(signs):
+        rest = s[m.end():]
+        e = end.search(rest)
+        if e is None:
+            raise ParseError(f"An integral needs d{var} at the end, for example ∫ e^{var} d{var}.")
+        inner = rest[:e.start()].strip()
+        if not inner:
+            raise ParseError(f"There is nothing between ∫ and d{var}. Write what is integrated, for example ∫ e^{var} d{var}.")
+        if inner.count("(") != inner.count(")"):
+            raise ParseError("The brackets do not match. Check that every ( has a closing ), for example (x + 1)^2.")
+        s = s[:m.start()] + f" Integral(({inner}), {var}) " + rest[e.end():]
+    return s
+
+
 _POW_FUNC = re.compile(r"\b(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln|log)\s*\^\s*(\(?-?\d+\)?)\s*\(")
 
 
@@ -299,7 +327,7 @@ def _apply(toks: list, var: str) -> str:
     return " ".join(parts)
 
 
-def resolve_names(s: str, var: str = "x") -> str:
+def resolve_names(s: str, var: str = "x", extra_names: tuple = ()) -> str:
     """Split letter runs into known names and give bare function names their argument.
 
     Conventions: ``6xcos(3x^2)`` is ``6 x cos(3x^2)``; ``sinx`` is ``sin(x)``;
@@ -309,7 +337,7 @@ def resolve_names(s: str, var: str = "x") -> str:
     Unknown words raise ParseError instead of being read as products of letters.
     """
     s = s.replace("log10", "lgten")
-    names = set(_FUNCS) | set(_CONSTS) | {var}
+    names = set(_FUNCS) | set(_CONSTS) | {var} | set(extra_names)
     names.discard("log10")
     out: list = []
     for t in _TOK.findall(s):
@@ -327,35 +355,42 @@ def resolve_names(s: str, var: str = "x") -> str:
     return _apply(out, var)
 
 
-def symbol_table(var: str = "x") -> dict:
+def symbol_table(var: str = "x", allow_integrals: bool = False) -> dict:
     table = dict(_FUNCS)
     table.update(_CONSTS)
     table[var] = sp.Symbol(var)
+    if allow_integrals:
+        table["Integral"] = sp.Integral
     return table
 
 
 def parse_math(text: str, var: str = "x", evaluate_derivatives: bool = False,
-               evaluate: bool = True) -> sp.Expr:
+               evaluate: bool = True, allow_integrals: bool = False) -> sp.Expr:
     """Parse one expression (no ``=``). Raises ParseError on failure.
 
     ``evaluate=False`` keeps the student's written form (``3(x+2)`` stays a
     product) which matters for form checks such as "is this expanded?" and for
     faithful LaTeX previews. Use ``evaluate=True`` (default) for equivalence.
+
+    ``allow_integrals=True`` also reads ``∫ f dx`` as an unevaluated integral. Only student
+    lines of integral problems and the line preview use it; the spoiler guard does not.
     """
     if text is None or not str(text).strip():
         raise ParseError("This line is empty. Type an expression, for example 2x + 1.")
     s = normalize(str(text))
     if "=" in s:
         raise ParseError("There is an equals sign in the middle of an expression. Use one expression per line, for example 2x + 1.")
+    if allow_integrals:
+        s = rewrite_integrals(rewrite_derivatives(s, var), var)
     if not _ALLOWED.match(s):
         raise ParseError("This line has a character I cannot read. Use digits, letters, + - * / ^ and brackets, for example 3(x + 2).")
     if s.count("(") != s.count(")"):
         raise ParseError("The brackets do not match. Check that every ( has a closing ), for example (x + 1)^2.")
     s = rewrite_function_powers(s)
     s = rewrite_derivatives(s, var)
-    s = resolve_names(s, var)
+    s = resolve_names(s, var, ("Integral",) if allow_integrals else ())
     try:
-        expr = parse_expr(s, local_dict=symbol_table(var), transformations=TRANSFORMS, evaluate=evaluate)
+        expr = parse_expr(s, local_dict=symbol_table(var, allow_integrals), transformations=TRANSFORMS, evaluate=evaluate)
     except Exception as exc:  # SymPy raises many types (SyntaxError, TokenError, TypeError...)
         raise ParseError(f"I could not read '{text}'. Check the brackets and operators, for example 3(x + 2)^2.") from exc
     if not isinstance(expr, sp.Basic):
@@ -365,13 +400,14 @@ def parse_math(text: str, var: str = "x", evaluate_derivatives: bool = False,
     return expr
 
 
-def parse_equation(text: str, var: str = "x", evaluate: bool = True) -> sp.Eq:
+def parse_equation(text: str, var: str = "x", evaluate: bool = True, allow_integrals: bool = False) -> sp.Eq:
     """Parse ``lhs = rhs`` into an unevaluated Eq. Raises ParseError."""
     s = normalize(str(text))
     if s.count("=") != 1:
         raise ParseError("An equation needs exactly one equals sign, for example 2x + 1 = 7.")
     lhs, rhs = s.split("=")
-    return sp.Eq(parse_math(lhs, var, evaluate=evaluate), parse_math(rhs, var, evaluate=evaluate),
+    return sp.Eq(parse_math(lhs, var, evaluate=evaluate, allow_integrals=allow_integrals),
+                 parse_math(rhs, var, evaluate=evaluate, allow_integrals=allow_integrals),
                  evaluate=False)
 
 

@@ -29,7 +29,7 @@ class Line:
     latex: str
 
 
-_INT_PREFIX = re.compile(r"^\s*(?:∫|int\b)\s*(.*?)\s*\(?\bd\s*[a-z]\)?\s*=\s*(.*)$", re.I)
+_INT_PREFIX = re.compile(r"^\s*(?:∫|(?:integral\s+of|integral|int)\b)\s*(.*?)\s*\(?\bd\s*[a-z]\)?\s*=\s*(.*)$", re.I)
 
 
 def _lhs_restates(pr: Prob, lhs: str) -> bool:
@@ -73,17 +73,36 @@ def strip_prefix(text: str, pr: Prob) -> str:
 def parse_line(text: str, pr: Prob) -> Line:
     """Parse one expression line (derivative, integral, algebra problems)."""
     s = strip_prefix(text, pr)
-    if pr.type == "integral" and pr.var != "c":
-        s = re.sub(r"(?<![A-Za-z])c(?![A-Za-z])", "C", s)
-    ev = parse_math(s, pr.var)
+    integral = pr.type == "integral"
+    letter = None
+    if integral:
+        # c, K and k all name the constant of integration (unless one of them is the variable)
+        names = "".join(ch for ch in "cKk" if ch != pr.var)
+        used = set(re.findall(r"(?<![A-Za-z])([CcKk])(?![A-Za-z])", s)) - {pr.var}
+        if len(used) == 1 and used <= {"K", "k"}:
+            letter = used.pop()
+        if names:
+            s = re.sub(r"(?<![A-Za-z])[%s](?![A-Za-z])" % names, "C", s)
+    ev = parse_math(s, pr.var, allow_integrals=integral)
     try:
-        raw = parse_math(s, pr.var, evaluate=False)
+        raw = parse_math(s, pr.var, evaluate=False, allow_integrals=integral)
     except Exception:
         raw = ev
+    if ev.has(sp.Integral):
+        # check and diagnose the worked-out value; raw keeps the integral for display and for
+        # telling that the solution is not finished yet
+        try:
+            done = ev.doit()
+            if isinstance(done, sp.Basic):
+                ev = done
+        except Exception:
+            pass
     try:
         lx = to_latex(raw)
     except Exception:
         lx = to_latex(ev)
+    if letter:
+        lx = re.sub(r"(?<![A-Za-z\\])C(?![A-Za-z])", letter, lx)
     return Line(text, raw, ev, lx)
 
 
@@ -389,6 +408,10 @@ def _check(problem: dict, steps: list, level: int) -> dict:
         hint = H.incomplete_hint("not_isolated", level, "")
         return _result("incomplete", out, None, None, _safe_hint(problem, hint, level), level, notes)
     if pr.type == "integral":
+        if last.raw.has(sp.Integral):
+            left = next(iter(last.raw.atoms(sp.Integral)))
+            hint = H.incomplete_hint("unevaluated_integral", level, fmt(left))
+            return _result("incomplete", out, None, None, _safe_hint(problem, hint, level), level, notes)
         if C_SYM not in last.ev.free_symbols:
             notes.append({"type": "missing_constant", "text": "Remember the + C: an antiderivative is only defined up to a constant."})
         from .forms import reducible_coeffs

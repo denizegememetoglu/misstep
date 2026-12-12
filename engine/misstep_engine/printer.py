@@ -57,6 +57,8 @@ def _p(e):
         return "oo", ATOM
     if isinstance(e, sp.Derivative):
         return f"d/d{e.variables[0]}({_p(e.expr)[0]})", ATOM
+    if isinstance(e, sp.Integral):
+        return f"∫ ({_p(e.function)[0]}) d{e.variables[0]}", ATOM
     if isinstance(e, sp.exp):
         arg = e.args[0]
         s, p = _p(arg)
