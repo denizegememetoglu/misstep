@@ -138,6 +138,13 @@ export class EngineClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        // The worker answers calls one at a time, in order. If an older call is still open, the worker
+        // is busy with that one and this call only waited in the queue: the older call's own timer
+        // decides whether the worker is stuck.
+        if ([...this.pending.keys()].some((k) => k < id)) {
+          reject(new Error("The checker is still busy with an earlier request. Please try again."));
+          return;
+        }
         reject(new Error("This took too long, so I stopped it and restarted the checker. Try smaller numbers or lower powers."));
         this.restart("The checker was restarted. Please try again.");
       }, timeoutMs);
