@@ -4,9 +4,9 @@ Paste your step-by-step math solution and Misstep finds the first wrong line, na
 
 ![Misstep checking a chain-rule solution](docs/assets/screenshot.png)
 
-<!-- screenshot.png is added after the UI is final -->
-
 **Try it:** https://denizegememetoglu.github.io/misstep/
+
+**Demo video (2:42):** https://vimeo.com/1254739434
 
 ![Cover](docs/assets/cover.png)
 

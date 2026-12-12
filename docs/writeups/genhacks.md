@@ -24,7 +24,7 @@ A student types a solution one step per line. Misstep compares each line with th
 | --- | --- | --- |
 | SymPy engine (Pyodide) | decides equivalence, finds the first wrong line, diagnoses, writes hints | yes, deterministic |
 | LLM (bring your own key) | conversation, handwriting transcription | no |
-| Spoiler guard (SymPy) | rejects any text that states the final answer in any equivalent form, in plain text, LaTeX, Unicode or Markdown | yes |
+| Spoiler guard (SymPy) | rejects text that states the final answer, also when rearranged or written in LaTeX, Unicode or Markdown (96 of 98 blind leaks caught) | yes |
 
 The guard is the guardrail. It extracts expressions from the model's text, tests each one against the final answer, and replaces the reply with a safe hint if one matches. Transcribed lines go through the same parser as typed lines, so a misread symbol shows up as an unparseable line, not as a wrong verdict.
 
@@ -68,7 +68,7 @@ A classroom pilot, more topics, and testing the guard against adversarial prompt
 
 ## Disclosure
 
-I built Misstep with AI coding agents (Claude Code), and I directed the design and ran the tests. The math checking is SymPy, not an LLM. The optional LLM features are bring-your-own-key and pass through the guard. Everything was built after the hackathon began; the repository was created on 12 December 2026.
+I built Misstep with AI coding agents (Claude Code), and I directed the design and ran the tests. The math checking is SymPy, not an LLM. The optional LLM features are bring-your-own-key and pass through the guard. Everything was built after the hackathon began; the repository was created on 12 December 2026. The optional LLM features call Google Gemini or any OpenAI-compatible endpoint with the user's own key. The demo video was made with Manim and Playwright screen captures, with a synthetic narration voice (Kokoro TTS).
 
 ## Built with
 
@@ -78,4 +78,4 @@ python, sympy, pyodide, webassembly, react, typescript, vite, web-workers, katex
 
 - Try it: https://denizegememetoglu.github.io/misstep/
 - Code: https://github.com/denizegememetoglu/misstep
-- Video: {{VIDEO_URL}}
+- Video: https://vimeo.com/1254739434

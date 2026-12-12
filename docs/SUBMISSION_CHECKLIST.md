@@ -1,6 +1,6 @@
 # Submission checklist
 
-Entrant: Deniz Ege Memetoğlu, master's student at Izmir Institute of Technology (IYTE), Turkey. Solo. Nothing here is submitted yet; this is a list of what to paste where.
+Entrant: Deniz Ege Memetoğlu, master's student at Izmir Institute of Technology (IYTE), Turkey. Solo. Status on 12 December 2026: submitted to the Silicon Valley Buildathon, SLAY HACKS 2026 and GenHacks; ConstructEd 2026 is not submitted. Below is what was pasted where.
 
 ## Deadlines (Turkey time, UTC+3)
 
@@ -20,12 +20,12 @@ Aim to submit at least 12 hours before each deadline, which means the evening be
 
 ## Before any submission
 
-- [ ] Live site works from a clean browser profile: https://denizegememetoglu.github.io/misstep/
-- [ ] Public GitHub repo with README, LICENSE and run instructions: https://github.com/denizegememetoglu/misstep (the repo and Pages deploy are not created by me; the lead does that)
-- [ ] `docs/assets/screenshot.png` exists (README links it) and 3 to 5 gallery screenshots exported
-- [ ] Demo video recorded from `video/script.md`, uploaded to YouTube or Vimeo with embedding on, 2:45 or shorter. Put the URL in `{{VIDEO_URL}}` in all four write-ups
-- [ ] Every `{{...}}` placeholder replaced from `eval/results/summary.json`: `grep -rn "{{" README.md docs/writeups`
-- [ ] Reread the AI-disclosure paragraph in each write-up. It must stay in the final text
+- [x] Live site works from a clean browser profile: https://denizegememetoglu.github.io/misstep/
+- [x] Public GitHub repo with README, LICENSE and run instructions: https://github.com/denizegememetoglu/misstep
+- [x] `docs/assets/screenshot.png` exists (README links it) and the gallery screenshots are exported (`docs/assets/gallery/`)
+- [x] Demo video (2:42) uploaded to Vimeo with embedding on: https://vimeo.com/1254739434, linked in all four write-ups
+- [x] Every `{{...}}` placeholder replaced from `eval/results/summary.json`: `grep -rn "{{" README.md docs/writeups`
+- [x] Reread the AI-disclosure paragraph in each write-up. It must stay in the final text
 
 ## Common assets
 
@@ -75,7 +75,7 @@ URL: https://slayy-hacks.devpost.com/ | Source file: `docs/writeups/slay-hacks.m
 | Built with | tags | write-up |
 | Team | solo | |
 | Eligibility | student: yes; country: Turkey | |
-| Judging fit | innovation 30, technical execution 30, design 20, presentation and impact 20 | |
+| Judging fit | innovation and originality 25, technical implementation 25, real-world impact 20, AI integration and responsible use 15, user experience and presentation 15 | |
 
 SLAY HACKS is an AI event: make clear in the first lines that the AI part is the optional LLM tutor plus the SymPy-guarded design, and that the core decision-making is symbolic.
 

@@ -78,7 +78,7 @@ Most of the value is in being exact about what counts as the first wrong line. O
 
 ## Credits and contributions
 
-I built this alone. Reused tools: SymPy, Pyodide, React, Vite, KaTeX. The code was written with the help of AI coding agents (Claude Code), and I directed the design, reviewed the output and ran the tests. Everything was built during the event period; the repository was created on 12 December 2026. The math checking is deterministic SymPy, not an LLM. The optional LLM features are bring-your-own-key and every reply passes through the SymPy spoiler guard.
+I built this alone. Reused tools: SymPy, Pyodide, React, Vite, KaTeX. The code was written with the help of AI coding agents (Claude Code), and I directed the design, reviewed the output and ran the tests. Everything was built during the event period; the repository was created on 12 December 2026. The math checking is deterministic SymPy, not an LLM. The optional LLM features are bring-your-own-key and every reply passes through the SymPy spoiler guard. The optional LLM features call Google Gemini or any OpenAI-compatible endpoint with the user's own key. The demo video was made with Manim and Playwright screen captures, with a synthetic narration voice (Kokoro TTS).
 
 ## Built with
 
@@ -88,4 +88,4 @@ python, sympy, pyodide, webassembly, react, typescript, vite, web-workers, katex
 
 - Try it: https://denizegememetoglu.github.io/misstep/
 - Code: https://github.com/denizegememetoglu/misstep
-- Video: {{VIDEO_URL}}
+- Video: https://vimeo.com/1254739434

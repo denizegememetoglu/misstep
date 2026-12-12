@@ -24,14 +24,14 @@ This is a neuro-symbolic design where the symbolic part makes every decision abo
 
 - **Symbolic core (no model):** SymPy 1.14 running in Pyodide inside a Web Worker. It parses the lines, tests equivalence between consecutive lines (random sample points, then symbolic confirmation), locates the first break and ranks likely mistakes by comparing the wrong line with what the rule would have produced. This is a deterministic algorithm and the verdict is reproducible.
 - **LLM layer (optional, bring your own key):** two features. "Talk it through" is a conversational tutor that sees the problem, the first wrong line and the diagnosis, not the answer. "Scan handwritten work" sends a photo to a vision model and returns lines the student can edit before checking.
-- **Spoiler guard:** every LLM reply and every canned hint is passed to SymPy. It extracts mathematical expressions from the text (plain text, LaTeX, Unicode, Markdown) and tests whether any of them states the final answer in any equivalent form: for an equation the full solution set, for an integral any antiderivative. If so, the reply is discarded and replaced with a safe hint. This is how I get the benefit of a language model without trusting it with the answer.
+- **Spoiler guard:** every LLM reply and every canned hint is passed to SymPy. It extracts mathematical expressions from the text (plain text, LaTeX, Unicode, Markdown) and tests whether any of them states the final answer, also when rearranged: for an equation the full solution set, for an integral any antiderivative. If so, the reply is discarded and replaced with a safe hint. This is how I get the benefit of a language model without trusting it with the answer.
 - **Frameworks:** Python, SymPy, Pyodide, React, TypeScript, Vite, KaTeX.
 
 ## What it does and the working demo
 
 Live demo: https://denizegememetoglu.github.io/misstep/ (no sign-up). The default problem is "Differentiate f(x) = sin(3x^2)". Press the classic mistake "Forgot the inner derivative" under it (or type `cos(3x^2) * d/dx(3x^2)` and `cos(3x^2)` on two lines) and press "Check my work". Line 2 is circled in red as "Missing chain rule". "Show another hint" reveals levels 2 and 3. For the second example, press "Change problem", open "Classic mistakes" and pick "Divided both sides by x" (x^2 = 5x, then x = 5): Misstep reports "Lost a solution".
 
-Screenshots are in `docs/assets/` and the 2-3 minute video is at {{VIDEO_URL}}.
+Screenshots are in the image gallery (sources in `docs/assets/`), and the demo video, under three minutes, is at the top of this page.
 
 ## How I built it
 
@@ -63,7 +63,7 @@ A classroom pilot, more topics, and a teacher view that shows which mistake type
 
 ## Disclosure
 
-I used AI coding agents (Claude Code) to help write the code, and I directed the design and ran the tests. The math checking is deterministic SymPy, not an LLM. The LLM features are optional and bring your own key, and all replies pass through the SymPy guard. Everything was built during the event period; the repository was created on 12 December 2026.
+I used AI coding agents (Claude Code) to help write the code, and I directed the design and ran the tests. The math checking is deterministic SymPy, not an LLM. The LLM features are optional and bring your own key, and all replies pass through the SymPy guard. Everything was built during the event period; the repository was created on 12 December 2026. The optional LLM features call Google Gemini or any OpenAI-compatible endpoint with the user's own key. The demo video was made with Manim and Playwright screen captures, with a synthetic narration voice (Kokoro TTS).
 
 ## Built with
 
@@ -73,4 +73,4 @@ python, sympy, pyodide, webassembly, react, typescript, vite, web-workers, katex
 
 - Try it: https://denizegememetoglu.github.io/misstep/
 - Code: https://github.com/denizegememetoglu/misstep
-- Video: {{VIDEO_URL}}
+- Video: https://vimeo.com/1254739434

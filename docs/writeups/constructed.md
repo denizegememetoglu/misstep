@@ -88,7 +88,7 @@ Run the pilot, grow the benchmark from real student mistakes, add topics, and bu
 
 ## Disclosure
 
-I built Misstep with the help of AI coding agents (Claude Code), and I directed the design and ran the tests. The checking is deterministic SymPy, not an LLM. The optional LLM features are bring-your-own-key and are guarded. The work was done during the event period; the repository was created on 12 December 2026.
+I built Misstep with the help of AI coding agents (Claude Code), and I directed the design and ran the tests. The checking is deterministic SymPy, not an LLM. The optional LLM features are bring-your-own-key and are guarded. The work was done during the event period; the repository was created on 12 December 2026. The optional LLM features call Google Gemini or any OpenAI-compatible endpoint with the user's own key. The demo video was made with Manim and Playwright screen captures, with a synthetic narration voice (Kokoro TTS).
 
 ## Built with
 
@@ -98,4 +98,4 @@ python, sympy, pyodide, webassembly, react, typescript, vite, web-workers, katex
 
 - Try it: https://denizegememetoglu.github.io/misstep/
 - Code: https://github.com/denizegememetoglu/misstep
-- Video: {{VIDEO_URL}}
+- Video: https://vimeo.com/1254739434
