@@ -272,8 +272,7 @@ def render_set(title, m, cases, preds, bank, level):
              f"Always guessing the most frequent type (`{nd['majority_type']}`) scores {f(nd['majority_type_diagnosis_acc'])}%, "
              "the chance-level reference for the diagnosis row. "
              "The final-answer-only baseline cannot localize: it points at the last line, which is right only when the "
-             f"mistake is on the last line ({f(b['by_style_localization']['truncated'])}% of truncated cases, "
-             f"{f(b['by_style_localization']['continued'])}% of cases where the student kept going from the wrong line).\n")
+             "mistake is on the last line" + _style_note(b) + ".\n")
     L.append(f"{h}# Breakdowns (error cases)\n")
     for name, key in (("By topic", "by_topic"), ("By solution style", "by_style"), ("By position of the mistake", "by_position")):
         L.append(f"**{name}**\n")
@@ -352,6 +351,26 @@ OI = {"blue": "#0072B2", "orange": "#E69F00", "green": "#009E73", "verm": "#D55E
       "pink": "#CC79A7", "grey": "#7f7f7f"}
 
 
+def _style_note(b):
+    """Per-style baseline note, omitted when a set has no truncated/continued cases."""
+    tr = b["by_style_localization"].get("truncated", float("nan"))
+    co = b["by_style_localization"].get("continued", float("nan"))
+    if tr != tr or co != co:
+        return ""
+    return f" ({f(tr)}% of truncated cases, {f(co)}% of cases where the student kept going from the wrong line)"
+
+
+def _json_safe(o):
+    """Replace NaN/inf with None so summary.json is valid JSON for browsers."""
+    if isinstance(o, float):
+        return o if o == o and o not in (float("inf"), float("-inf")) else None
+    if isinstance(o, dict):
+        return {k: _json_safe(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_json_safe(v) for v in o]
+    return o
+
+
 def charts(m, preds, cases, mr=None):
     import matplotlib
     matplotlib.use("Agg")
@@ -368,6 +387,14 @@ def charts(m, preds, cases, mr=None):
     series = [("Final-answer-only (synthetic)", bs, OI["grey"]), ("Misstep, synthetic", ms, OI["blue"])]
     if mr:
         series.append(("Misstep, hand-written", [mr["detection_acc"], mr["localization_acc"], mr["diagnosis_acc"]], OI["orange"]))
+    ho_file = EVAL / "heldout" / "results" / "summary.json"
+    if ho_file.exists():
+        try:
+            ho = json.loads(ho_file.read_text())["overall"]
+            series.append(("Misstep, held-out (unseen problems)",
+                           [ho["detection_pct"], ho["localization_pct"], ho["diagnosis_exact_pct"]], OI["green"]))
+        except Exception:
+            pass
     xs = range(3)
     w = 0.8 / len(series)
     for si, (lab, vals, col) in enumerate(series):
@@ -376,22 +403,25 @@ def charts(m, preds, cases, mr=None):
         for x, v in zip(xs, vals):
             ax.text(x + off, (v if v == v else 0) + 1.5, f"{f(v, 0)}", ha="center", fontsize=7)
     ax.set_xticks(list(xs), labels)
-    ax.set_ylim(0, 135)
+    ax.set_ylim(0, 150)
     ax.set_yticks([0, 20, 40, 60, 80, 100])
     ax.set_ylabel("Share of error cases (%)")
     ax.set_title("Finding and naming the first mistake")
     ax.legend(frameon=False, loc="upper center", fontsize=7, ncol=1)
     ax = axes[1]
     topics = list(m["by_topic"])
-    vals = [m["by_topic"][t]["localization_acc"] for t in topics]
+    vals = [m["by_topic"][t]["diagnosis_acc"] for t in topics]
+    locs = [m["by_topic"][t]["localization_acc"] for t in topics]
     ns = [m["by_topic"][t]["n"] for t in topics]
     ax.barh(topics, [v if v == v else 0 for v in vals], color=OI["blue"])
     for i, (v, n) in enumerate(zip(vals, ns)):
         ax.text((v if v == v else 0) + 1.5, i, f"{f(v, 0)}%  (n={n})", va="center", fontsize=8)
-    ax.set_xlim(0, 118)
+    ax.set_xlim(0, 125)
+    ax.set_xticks([0, 20, 40, 60, 80, 100])
     ax.invert_yaxis()
-    ax.set_xlabel("Exact first-error localization (%)")
-    ax.set_title("Localization by topic")
+    ax.set_xlabel("Mistake type named correctly (%)")
+    all_loc = all(l == 100.0 for l in locs)
+    ax.set_title("Mistake type by topic, synthetic set" + ("\n(first wrong line found in 100% of cases in every topic)" if all_loc else ""), fontsize=9)
     fig.tight_layout()
     fig.savefig(RES / "localization.png")
     plt.close(fig)
@@ -494,7 +524,7 @@ def main():
     out = {"engine": engine, "seed": SEED, "quick": a.quick, "synthetic": ms}
     if mr:
         out["hand_written"] = mr
-    (RES / "summary.json").write_text(json.dumps(out, indent=2, default=lambda o: None))
+    (RES / "summary.json").write_text(json.dumps(_json_safe(out), indent=2, allow_nan=False, default=lambda o: None))
     with (RES / "predictions.jsonl").open("w") as fh:
         for c, p in zip(allc, preds):
             fh.write(json.dumps({**{k: c.get(k) for k in ("id", "problem_id", "kind", "expected_first_error_index", "expected_type", "operator", "style")},
