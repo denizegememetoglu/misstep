@@ -11,7 +11,7 @@ import sympy as sp
 from . import equations as eqs
 from . import hints as H
 from . import numeric as nm
-from .diagnose import Diag, algebra_diagnosis, factor_sign_diag, make, rule_diagnosis, unknown
+from .diagnose import GENERIC_SLIPS, Diag, algebra_diagnosis, dropped_from_sum, factor_sign_diag, make, rule_diagnosis, unknown
 from .parse import ParseError, normalize, parse_math, to_latex
 from .printer import fmt
 from .problem import Prob, is_finished, load_problem
@@ -63,9 +63,9 @@ def strip_prefix(text: str, pr: Prob) -> str:
         parts = parts[1:]
     for lhs in parts[:-1]:
         if not _lhs_restates(pr, lhs):
-            raise ParseError("write each line as an expression without '=' (a label like f'(x) = is fine)")
+            raise ParseError("Write each line as an expression without an equals sign, for example 2x + 1. A label like f'(x) = is fine.")
     if not parts[-1]:
-        raise ParseError("nothing after '='")
+        raise ParseError("There is nothing after the equals sign. Write the expression there, for example f'(x) = 2x.")
     return parts[-1]
 
 
@@ -124,15 +124,24 @@ def _diagnose_expr(pr: Prob, line: Line, prev: Optional[Line]) -> Diag:
     bad = nm.safe_doit(line.ev)
     if t == "derivative":
         prev_evaluated = prev is not None and not prev.ev.has(sp.Derivative)
+        ad = None
         if prev_evaluated:
-            d = algebra_diagnosis(prev.raw, prev.ev, bad, x)
-            if d:
-                return d
-        d = rule_diagnosis("derivative", pr.expr_ev, bad, x)
-        if d:
-            return d
+            ad = algebra_diagnosis(prev.raw, prev.ev, bad, x, bad_raw=line.raw)
+        elif prev is not None and prev.ev != sp.Derivative(pr.expr_ev, x):
+            # a half-evaluated earlier line: one of its terms missing is a dropped term, not a rule slip
+            pe = nm.safe_doit(prev.ev)
+            dd = dropped_from_sum(pe, bad, x)
+            if dd is not None:
+                return dd
+        rd = rule_diagnosis("derivative", pr.expr_ev, bad, x)
+        if ad is not None and rd is not None:
+            return rd if ad.type in GENERIC_SLIPS else ad
+        if ad is not None:
+            return ad
+        if rd is not None:
+            return rd
         if not prev_evaluated:
-            d = algebra_diagnosis(pr.target, pr.target, bad, x)
+            d = algebra_diagnosis(pr.target, pr.target, bad, x, bad_raw=line.raw)
             if d:
                 return d
         return unknown(ref_text)
@@ -145,6 +154,9 @@ def _diagnose_expr(pr: Prob, line: Line, prev: Optional[Line]) -> Diag:
             return d
         s = nm.Sampler(pr.var, positive=nm.needs_positive(pr.expr_ev))
         deriv = nm.safe_diff(b0, x)
+        k = nm.vec_ratio_const(s.val(deriv), s.val(pr.expr_ev))
+        if k is not None and abs(k) > 1e-9 and abs(k - 1) > 1e-9:
+            return make("integration_error", 0.65, fmt(pr.expr_ev), site="scale")
         d = algebra_diagnosis(pr.expr_raw, pr.expr_ev, deriv, x)
         if d and d.type in ("sign_error", "dropped_term", "arithmetic_slip"):
             if d.site == "scale":
@@ -160,7 +172,7 @@ def _diagnose_expr(pr: Prob, line: Line, prev: Optional[Line]) -> Diag:
     # algebra problems
     raw = prev.raw if prev is not None else pr.expr_raw
     ev = prev.ev if prev is not None else pr.expr_ev
-    d = algebra_diagnosis(raw, ev, bad, x)
+    d = algebra_diagnosis(raw, ev, bad, x, bad_raw=line.raw)
     if d is None:
         d = factor_sign_diag(line.raw, ev, x)
     return d or unknown(ref_text)
@@ -246,6 +258,7 @@ def _check_solve_steps(pr: Prob, steps: List[str], out: List[dict], state: dict)
     last: Optional[eqs.SolLine] = None
     notes = state["notes"]
     orig_set = pr.solset()
+    prev_vals = None
     only_restate = True
     for i, text in enumerate(steps):
         if err is not None:
@@ -261,7 +274,7 @@ def _check_solve_steps(pr: Prob, steps: List[str], out: List[dict], state: dict)
             err = ("unparseable", i, str(exc))
             continue
         status, detail, diag, note = eqs.check_line(pr.eq_ev, orig_set, line, prev_raw, prev_ev, x,
-                                                       all(not str(t).strip() for t in steps[i + 1:]))
+                                                       all(not str(t).strip() for t in steps[i + 1:]), prev_vals)
         if status == "invalid":
             out.append(_step(i, text, line.latex, "invalid", detail))
             err = ("incorrect", i, diag)
@@ -280,6 +293,7 @@ def _check_solve_steps(pr: Prob, steps: List[str], out: List[dict], state: dict)
         out.append(_step(i, text, line.latex, st, detail))
         if line.kind == "eq":
             prev_raw, prev_ev = line.raw_eq, line.eq
+        prev_vals = list(line.raw_values) if line.kind == "list" and line.raw_values else (prev_vals if line.kind != "eq" else None)
         last = line
     state["err"] = err
     state["last_line"] = last
@@ -337,7 +351,7 @@ def _check(problem: dict, steps: list, level: int) -> dict:
     except ParseError as exc:
         out = [_step(i, s, "", "not_checked", "The problem itself could not be read.") for i, s in enumerate(steps)]
         return _result("unparseable", out, None, None,
-                       f"The problem could not be read ({exc}). Check the problem text.", level,
+                       f"The problem could not be read. {exc}", level,
                        [{"type": "bad_problem", "text": str(exc)}])
     out: List[dict] = []
     state = {"notes": notes, "err": None, "last_line": None, "last_status": None}

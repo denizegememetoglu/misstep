@@ -37,7 +37,7 @@ def load_problem(p: dict) -> Prob:
     """Parse a problem dict; raises ParseError with a readable message."""
     t = (p.get("type") or "").strip().lower()
     if t not in TYPES:
-        raise ParseError(f"unknown problem type '{t}'")
+        raise ParseError(f"I don't know the problem type '{t}'. Use simplify, expand, factor, solve, derivative or integral.")
     var = (p.get("var") or "x")
     x = sp.Symbol(var)
     pr = Prob(t, var, x)

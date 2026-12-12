@@ -102,7 +102,7 @@ DIAG = [
     ("sign_error", X("expand", "(x+2)(x-3)"), ["x^2 - x + 6"]),
     ("sign_error", X("simplify", "-(x-3) + x"), ["-x - 3 + x"]),
     ("dropped_term", X("expand", "(x+1)(x+2)"), ["x^2 + 3x"]),
-    ("dropped_term", X("simplify", "x^2 + 2x + 1 + x"), ["x^2 + 2x + 1"]),
+    ("dropped_term", X("simplify", "x^3 + x^2 + 2x + 1"), ["x^3 + x^2 + 1"]),
     ("arithmetic_slip", X("simplify", "x + 7 + 7"), ["x + 12"]),
     ("arithmetic_slip", X("simplify", "2x^2 + 3x + x"), ["2x^2 + 5x"]),
     ("distribution_error", X("expand", "3(x+2)"), ["3x + 2"]),
@@ -136,7 +136,7 @@ def test_diagnosis_types(typ, problem, steps):
 
 
 def test_unknown_diagnosis():
-    r = run(X("factor", "x^2 - 4"), ["(x-2)(x+3)"])
+    r = run(X("factor", "x^2 - 4"), ["x^3 + 1"])
     assert r["diagnosis"]["type"] == "unknown" and r["final_status"] == "incorrect"
 
 
@@ -272,7 +272,7 @@ def test_latex_preview():
 
 def test_engine_info():
     i = api.engine_info()
-    assert i["name"] == "misstep-engine" and i["version"] == "1.0.0" and i["sympy"]
+    assert i["name"] == "misstep-engine" and i["version"] == "1.1.0" and i["sympy"]
 
 
 def test_json_wrappers():

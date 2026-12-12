@@ -19,6 +19,7 @@ from typing import Dict, List, Optional, Tuple
 
 import sympy as sp
 
+from . import edits as ed
 from . import numeric as nm
 from .forms import flat_add, flat_mul
 from .printer import fmt
@@ -43,54 +44,10 @@ LABELS = {
     "unknown": "Something changed",
 }
 
-# (type, site) -> explanation template. Fields: focus, wrong, outer. Never the corrected result.
-EXPLAIN: Dict[Tuple[str, Optional[str]], str] = {
-    ("sign_error", "whole"): "The whole line has the opposite sign of what it should have.",
-    ("sign_error", None): "The sign of the term {focus} looks wrong.",
-    ("sign_error", "dsign"): "The sign of the derivative of the term {focus} looks wrong.",
-    ("dropped_term", None): "The term {focus} from the line before is missing here.",
-    ("dropped_term", "factor"): "The factor {focus} from the line before is missing here.",
-    ("arithmetic_slip", "const"): "A number in this line is off by a fixed amount, check the arithmetic near {focus}.",
-    ("arithmetic_slip", "coeff"): "The coefficient of {focus} does not match what the step should give.",
-    ("arithmetic_slip", "scale"): "The whole line is off by a constant numeric factor.",
-    ("distribution_error", None): "When {focus} is multiplied out, the factor has to reach every term inside the brackets.",
-    ("distribution_error", "power"): "{focus} is a power of a sum, which is not the same as the sum of the powers.",
-    ("exponent_rule_error", None): "The exponents in {focus} were combined with the wrong rule.",
-    ("exponent_rule_error", "power"): "The power of a power in {focus} was simplified with the wrong rule.",
-    ("exponent_rule_error", "add"): "The powers in {focus} cannot be merged by adding exponents when they are added, not multiplied.",
-    ("fraction_error", "add"): "The fractions in {focus} were added in the wrong way.",
-    ("fraction_error", "cancel"): "In {focus} something was cancelled that is not a common factor of the whole numerator.",
-    ("power_rule_error", None): "The derivative of {focus} does not follow the power rule.",
-    ("power_rule_error", "wrote"): "The derivative of {focus} was written as {wrong}, which does not follow the power rule.",
-    ("missing_chain_rule", None): "The derivative of the inner part {focus} is missing as a factor.",
-    ("product_rule_error", None): "The product rule was not applied correctly to {focus}.",
-    ("quotient_rule_error", None): "The quotient rule was not applied correctly to {focus}.",
-    ("trig_derivative_error", None): "The derivative of {outer} was written with the wrong sign or the wrong trig function.",
-    ("exp_log_error", None): "The derivative of {focus} does not follow the exp/log rule.",
-    ("exp_log_error", "chain"): "The inner derivative of {focus} is missing from the exp/log derivative.",
-    ("integration_error", None): "The antiderivative of {focus} does not follow the integration rule.",
-    ("integration_error", "const"): "The antiderivative of a constant needs the variable, check {focus}.",
-    ("integration_error", "chain"): "The antiderivative of {focus} needs a factor for the inner linear part.",
-    ("integration_error", "int-sign"): "Differentiating this line gives the wrong sign for {focus}.",
-    ("integration_error", "int-dropped"): "Differentiating this line shows the antiderivative of {focus} is missing.",
-    ("integration_error", "int-arith"): "Differentiating this line gives a constant factor off near {focus}.",
-    ("integration_error", "scale"): "Differentiating this line gives a constant multiple of the integrand, check the constant factors.",
-    ("invalid_equation_step", None): "This step changed the equation: the new line does not have the same solutions as the one before it.",
-    ("lost_solution", None): "This line has fewer solutions than the equation before it, so a solution was lost in this step.",
-    ("extraneous_solution", None): "The value {focus} is listed as a solution, but it does not satisfy the original equation.",
-    ("invalid_equation_step", "oneside"): "One side of the equation was changed in a way the other side was not, so the two sides are no longer balanced.",
-    ("sign_error", "roots"): "The values on this line have the wrong signs compared with what the equation before it gives.",
-    ("sign_error", "int-sign"): "Differentiating this line gives the wrong sign for {focus}.",
-    ("dropped_term", "int-dropped"): "Differentiating this line shows the antiderivative of {focus} is missing.",
-    ("arithmetic_slip", "int-arith"): "Differentiating this line gives a number that is off near {focus}.",
-    ("integration_error", "usub"): "A factor that is the derivative of the inside function was left in the antiderivative instead of being absorbed by the substitution in {focus}.",
-    ("sign_error", "factor"): "A sign inside the factor {focus} looks wrong: multiplying the factors back out does not give the line before.",
-    ("sign_error", "quad"): "The sign of the term {focus} looks wrong in the formula or equation these values come from.",
-    ("arithmetic_slip", "quad"): "The numbers inside the formula these values come from are off near {focus}.",
-    ("exponent_rule_error", "div-drop"): "When dividing powers in {focus}, the exponent of the denominator has to change the exponent on top.",
-    ("exponent_rule_error", "div-add"): "When dividing powers in {focus}, the exponents are not added.",
-    ("unknown", None): "This line is not equivalent to the one before, but no single familiar slip explains it.",
-}
+from .explain import EXPLAIN  # noqa: E402
+
+
+GENERIC_SLIPS = ("arithmetic_slip", "sign_error", "exponent_rule_error", "fraction_error", "distribution_error")
 
 
 @dataclass
@@ -243,6 +200,8 @@ def dv(f: sp.Basic, x: sp.Symbol) -> Tuple[sp.Basic, VarList]:
         vs = [(fp * e, m) for e, m in sub]
         for w, typ, site in wrongs:
             vs.append((w * c, _m(typ, site, f, w * c, outer=name)))
+            if explog and u != x:
+                vs.append((w, _m(typ, site, f, w, outer=name)))
         if u != x:
             if explog:
                 vs.append((fp, _m("exp_log_error", "chain", u, outer=name)))
@@ -334,6 +293,11 @@ def _linear(u, x):
         return None
 
 
+def _swap_trig(e: sp.Basic) -> sp.Basic:
+    return e.replace(lambda n: isinstance(n, (sp.sin, sp.cos)),
+                     lambda n: sp.cos(n.args[0]) if isinstance(n, sp.sin) else sp.sin(n.args[0]))
+
+
 def _iv_usub(g, k, deps, x):
     """g = k * f(u) * c*u' style product: antiderivative and the 'forgot the substitution' slips."""
     t = sp.Dummy("t")
@@ -358,7 +322,9 @@ def _iv_usub(g, k, deps, x):
         if H.has(sp.Integral):
             return None
         Hu = H.subs(t, u)
-        return ratio * Hu, [(rest * Hu, _m("integration_error", "usub", g)),
+        swapped = _swap_trig(Hu) if Hu.has(sp.sin) or Hu.has(sp.cos) else None
+        extra = [(ratio * swapped, _m("integration_error", "swap", g))] if swapped is not None and swapped != Hu else []
+        return ratio * Hu, extra + [(rest * Hu, _m("integration_error", "usub", g)),
                             (Hu, _m("integration_error", "usub", g)),
                             (outer.subs(t, u) * rest * x, _m("integration_error", "usub", g))]
     return None
@@ -377,6 +343,8 @@ def iv(g: sp.Basic, x: sp.Symbol) -> Optional[Tuple[sp.Basic, VarList]]:
         for i, (c, sub) in enumerate(parts):
             rest = sp.Add(*[p[0] for j, p in enumerate(parts) if j != i])
             vs.append((rest, _m("dropped_term", "int-dropped", g.args[i])))
+            if g.args[i].has(x):
+                vs.append((rest + g.args[i], _m("integration_error", "unintegrated", g.args[i])))
             per_term.append(list(sub))
             for e, m in sub:
                 vs.append((rest + e, m))
@@ -434,10 +402,10 @@ def iv(g: sp.Basic, x: sp.Symbol) -> Optional[Tuple[sp.Basic, VarList]]:
             return None
         if isinstance(g, sp.sin):
             F = -sp.cos(u) / a
-            wrong = [(sp.cos(u) / a, None), (-sp.cos(u), "chain"), (-a * sp.cos(u), None)]
+            wrong = [(sp.cos(u) / a, None), (-sp.cos(u), "chain"), (-a * sp.cos(u), None), (-sp.sin(u) / a, "swap")]
         elif isinstance(g, sp.cos):
             F = sp.sin(u) / a
-            wrong = [(-sp.sin(u) / a, None), (sp.sin(u), "chain"), (a * sp.sin(u), None)]
+            wrong = [(-sp.sin(u) / a, None), (sp.sin(u), "chain"), (a * sp.sin(u), None), (sp.cos(u) / a, "swap")]
         else:
             F = sp.exp(u) / a
             wrong = [(sp.exp(u), "chain"), (a * sp.exp(u), None), (u * sp.exp(u) / a, None)]
@@ -542,6 +510,82 @@ def _neg(vec):
     return nm.vec_scale(vec, -1.0)
 
 
+
+def _expansion_slips(n, fac):
+    """Products of sums multiplied out with one product missing (dropped term) or only first and last (FOIL)."""
+    out = []
+    sums = [f for f in fac if isinstance(f, sp.Add) and 2 <= len(f.args) <= 4]
+    pows = [f for f in fac if isinstance(f, sp.Pow) and isinstance(f.base, sp.Add) and f.exp == 2 and len(f.base.args) == 2]
+    if not sums and not pows:
+        return out
+    facs = []
+    for f in fac:
+        if isinstance(f, sp.Pow) and isinstance(f.base, sp.Add) and f.exp == 2 and len(f.base.args) == 2:
+            facs.extend([f.base, f.base])
+        else:
+            facs.append(f)
+    if sum(1 for f in facs if isinstance(f, sp.Add)) < 1 or len(facs) < 2:
+        return out
+    parts = [flat_add(f) if isinstance(f, sp.Add) else [f] for f in facs]
+    size = 1
+    for p in parts:
+        size *= len(p)
+    if size > 24 or size < 3:
+        return out
+    prods = [sp.Mul(*combo) for combo in __import__("itertools").product(*parts)]
+    adds = [p for p in parts if len(p) > 1]
+    if len(adds) == 2 and len(adds[0]) == 2 and len(adds[1]) == 2 and len(facs) == 2:
+        out.append(("distribution_error", None, n, n, sp.Add(prods[0], prods[3])))
+    for i, p in enumerate(prods):
+        out.append(("dropped_term", None, p, n, sp.Add(*[q for j, q in enumerate(prods) if j != i])))
+    return out
+
+
+def _exp_of(f):
+    if isinstance(f, sp.Symbol):
+        return f, sp.Integer(1)
+    if isinstance(f, sp.Pow) and f.exp.is_number:
+        b, e = f.args
+        if e == -1 and isinstance(b, sp.Pow) and b.exp.is_number:
+            return b.base, -b.exp
+        if e == -1 and isinstance(b, sp.Symbol):
+            return b, sp.Integer(-1)
+        if b.free_symbols:
+            return b, e
+    return None
+
+
+def _exponent_quotient(n, fac):
+    out = []
+    items = [(i, _exp_of(f)) for i, f in enumerate(fac)]
+    items = [(i, t) for i, t in items if t is not None]
+    for a in range(len(items)):
+        for b in range(a + 1, len(items)):
+            (i, (b1, e1)), (j, (b2, e2)) = items[a], items[b]
+            if b1 != b2 or e1 * e2 >= 0:
+                continue
+            m, k = (e1, -e2) if e1 > 0 else (e2, -e1)
+            rest = [f for t, f in enumerate(fac) if t not in (i, j)]
+            out.append(("exponent_rule_error", "div-ratio", n, n, _prod(rest) * b1 ** (m / k)))
+    return out
+
+
+def _partial_division(n, fac):
+    out = []
+    adds = [f for f in fac if isinstance(f, sp.Add) and 2 <= len(f.args) <= 4]
+    dens = [f for f in fac if isinstance(f, sp.Pow) and f.exp == -1]
+    if len(adds) != 1 or len(dens) != 1:
+        return out
+    a, dn = adds[0], dens[0]
+    rest = [f for f in fac if f is not a and f is not dn]
+    terms = flat_add(a)
+    site_type = ("distribution_error", "div") if dn.base.is_number else ("fraction_error", "div-first")
+    for i in range(len(terms)):
+        wrong = sp.Add(*[(t * dn if j == i else t) for j, t in enumerate(terms)])
+        out.append((site_type[0], site_type[1], n, n, _prod(rest) * wrong))
+    return out
+
+
 def _structural_candidates(raw: sp.Basic):
     """Yield (type, site, focus, wrong_node_replacement_expr) from the written form."""
     nodes = []
@@ -579,6 +623,12 @@ def _structural_candidates(raw: sp.Basic):
                     prod_e = sp.Mul(*exps)
                     cands.append(("exponent_rule_error", None, sp.Mul(*[b ** e for e in exps], evaluate=False), n,
                                   _prod(rest) * b ** prod_e))
+            # a(b+c)... expansion with one product missing, or FOIL with the cross terms skipped
+            cands.extend(_expansion_slips(n, fac))
+            # exponents of a quotient divided instead of subtracted: x^m / x^n -> x^(m/n)
+            cands.extend(_exponent_quotient(n, fac))
+            # (a + b)/c written as a/c + b
+            cands.extend(_partial_division(n, fac))
             # dividing powers of the variable: exponent of the denominator ignored / added
             try:
                 nu0, de0 = sp.fraction(n)
@@ -649,7 +699,51 @@ def _structural_candidates(raw: sp.Basic):
     return cands
 
 
-def algebra_diagnosis(raw: sp.Basic, ev: sp.Basic, bad: sp.Basic, x: sp.Symbol) -> Optional[Diag]:
+def dropped_from_sum(pe: sp.Basic, bad: sp.Basic, x: sp.Symbol) -> Optional[Diag]:
+    """bad equals the (evaluated) previous line with exactly one of its terms removed."""
+    terms = list(sp.Add.make_args(pe))
+    if len(terms) < 2 or len(terms) > 6:
+        return None
+    s = nm.Sampler(x.name, positive=nm.needs_positive(pe) or nm.needs_positive(bad))
+    vp, vb = s.val(pe), s.val(bad)
+    if vp is None or vb is None:
+        return None
+    d = nm.vec_sub(vb, vp)
+    for t in terms:
+        v = s.val(t)
+        if v is not None and not nm.vec_is_zero(v) and nm.vec_close(d, _neg(v)):
+            return make("dropped_term", 0.75, t)
+    return None
+
+
+def edit_diagnosis(bad_raw: sp.Basic, target: Optional[ed.Target], x: sp.Symbol, allow_drop: bool = True,
+                   max_delta: float = 1e9) -> Optional[Diag]:
+    """One local slip (number, sign, missing term) in the line as written."""
+    if bad_raw is None or target is None or bad_raw.has(sp.Derivative) or bad_raw.has(sp.Integral):
+        return None
+    e = ed.best_edit(bad_raw, x, target, allow_drop, max_delta)
+    if e is None:
+        return None
+    if e.kind == "sign":
+        return make("sign_error", 0.75, e.focus, site="bracket" if e.whole else None)
+    if e.kind == "num":
+        return make("arithmetic_slip", 0.7, e.focus, site="num")
+    return make("dropped_term", 0.7, e.new)
+
+
+def _monomial_present(t: sp.Basic, terms: List[sp.Basic], x: sp.Symbol) -> bool:
+    """The very same term is still written in the new line (so it was not dropped)."""
+    if any(b == t for b in terms):
+        return True
+    try:
+        s = nm.Sampler(x.name, positive=nm.needs_positive(t))
+        vt = s.val(t)
+        return any(nm.vec_close(s.val(b), vt) is True for b in terms)
+    except Exception:
+        return False
+
+
+def algebra_diagnosis(raw: sp.Basic, ev: sp.Basic, bad: sp.Basic, x: sp.Symbol, bad_raw: Optional[sp.Basic] = None) -> Optional[Diag]:
     """Explain bad as one slip applied to the previous valid line (raw = written form, ev = value)."""
     s = nm.Sampler(x.name, positive=nm.needs_positive(ev) or nm.needs_positive(bad))
     vr, vb = s.val(ev), s.val(bad)
@@ -672,8 +766,11 @@ def algebra_diagnosis(raw: sp.Basic, ev: sp.Basic, bad: sp.Basic, x: sp.Symbol) 
                 return make(typ, 0.8, focus, site=site)
     except Exception:
         pass
+    bad_terms = flat_add(bad_raw) if bad_raw is not None else None
     for t, v in tv:
         if v is not None and nm.vec_close(d, _neg(v)) and not nm.vec_is_zero(v):
+            if bad_terms is not None and _monomial_present(t, bad_terms, x):
+                continue  # a term like it is still there: more likely a wrong number than a lost term
             return make("dropped_term", 0.75, t)
     # dropped factor
     if isinstance(ev, sp.Mul):
@@ -685,6 +782,10 @@ def algebra_diagnosis(raw: sp.Basic, ev: sp.Basic, bad: sp.Basic, x: sp.Symbol) 
                 q = [None if (a is None or b is None or abs(b) < 1e-9) else a / b for a, b in zip(vr, vf)]
                 if nm.vec_close(vb, q):
                     return make("dropped_term", 0.55, f, site="factor")
+    if bad_raw is not None:
+        de = edit_diagnosis(bad_raw, ed.value_target(x.name, ev, bad, x), x)
+        if de is not None:
+            return de
     c = nm.vec_const(d)
     if c is not None and abs(c) > 1e-9:
         consts = [t for t in terms if not t.has(x) and not t.free_symbols]
@@ -697,7 +798,19 @@ def algebra_diagnosis(raw: sp.Basic, ev: sp.Basic, bad: sp.Basic, x: sp.Symbol) 
     k = nm.vec_ratio_const(vb, vr)
     if k is not None and abs(abs(k) - 1) > 1e-9 and abs(k) > 1e-9:
         return make("arithmetic_slip", 0.5, raw, site="scale")
-    return None
+    return two_slip_diagnosis(bad_raw, ed.value_target(x.name, ev, bad, x), x)
+
+
+def two_slip_diagnosis(bad_raw, target, x) -> Optional[Diag]:
+    """Two slips in one line: name the one a teacher would point at first, with low confidence."""
+    if bad_raw is None or target is None or bad_raw.has(sp.Derivative) or bad_raw.has(sp.Integral):
+        return None
+    e = ed.best_two_edits(bad_raw, x, target)
+    if e is None:
+        return None
+    if e.kind == "sign":
+        return make("sign_error", 0.4, e.focus, site="bracket" if e.whole else None)
+    return make("arithmetic_slip", 0.4, e.focus, site="num")
 
 
 def factor_sign_diag(bad_raw: sp.Basic, target_ev: sp.Basic, x: sp.Symbol) -> Optional[Diag]:

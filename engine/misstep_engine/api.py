@@ -10,7 +10,7 @@ from .check import check_solution as _check_solution
 from .parse import ParseError, normalize, parse_equation, parse_math, to_latex
 from .spoiler import spoiler_check as _spoiler_check
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def engine_info() -> dict:
@@ -39,7 +39,7 @@ def latex_preview(text: str, var: str = "x") -> dict:
     except ParseError as exc:
         return {"ok": False, "latex": "", "error": str(exc)}
     except Exception as exc:
-        return {"ok": False, "latex": "", "error": f"could not read '{text}'"}
+        return {"ok": False, "latex": "", "error": f"I could not read '{text}'. Check the brackets and operators, for example 3(x + 2)^2."}
 
 
 def check_solution(problem: dict, steps: list, hint_level: int = 1) -> dict:

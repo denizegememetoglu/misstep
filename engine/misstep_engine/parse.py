@@ -53,6 +53,8 @@ _CONSTS = {"e": sp.E, "E": sp.E, "pi": sp.pi, "C": C}
 
 _UNICODE = {
     "−": "-",   # minus sign
+    "–": "-",   # en dash
+    "—": "-",   # em dash
     "×": "*",   # multiplication sign
     "·": "*",   # middle dot
     "⋅": "*",   # dot operator
@@ -90,9 +92,24 @@ def _bars_to_abs(s: str) -> str:
     return "".join(out)
 
 
+_SUP = {"⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁻": "-"}
+_SUP_RUN = re.compile("[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+")
+_SQRT_ARG = re.compile(r"√\s*(\d+(?:\.\d+)?|[A-Za-z]+(?![A-Za-z(]))")
+
+
+def _unicode_math(s: str) -> str:
+    """Phone keyboards: x² -> x^2, x²³ -> x^(23), x⁻¹ -> x^(-1), √(x) -> sqrt(x), √5 -> sqrt(5)."""
+    def sup(m):
+        digits = "".join(_SUP[c] for c in m.group(0))
+        return "^" + (digits if re.fullmatch(r"\d", digits) else f"({digits})")
+    s = _SUP_RUN.sub(sup, s)
+    s = _SQRT_ARG.sub(lambda m: f"sqrt({m.group(1)})", s)
+    return s
+
+
 def normalize(text: str) -> str:
     """Normalize unicode and whitespace; keep the string otherwise intact."""
-    s = text.strip()
+    s = _unicode_math(text.strip())
     for k, v in _UNICODE.items():
         s = s.replace(k, v)
     s = _bars_to_abs(s)
@@ -110,7 +127,7 @@ def _find_matching(s: str, open_idx: int) -> int:
             depth -= 1
             if depth == 0:
                 return i
-    raise ParseError("unbalanced parentheses")
+    raise ParseError("The brackets do not match. Check that every ( has a closing ), for example (x + 1)^2.")
 
 
 def rewrite_derivatives(s: str, var: str = "x") -> str:
@@ -178,7 +195,7 @@ def _group_end(toks: list, i: int) -> int:
             depth -= 1
             if depth == 0:
                 return j
-    raise ParseError("unbalanced parentheses")
+    raise ParseError("The brackets do not match. Check that every ( has a closing ), for example (x + 1)^2.")
 
 
 def _is_num(t: str) -> bool:
@@ -188,7 +205,7 @@ def _is_num(t: str) -> bool:
 def _exponent(toks: list, i: int, var: str):
     """Parse the exponent after '^' at toks[i]; returns (text, next_index)."""
     if i >= len(toks):
-        raise ParseError("missing exponent after '^'")
+        raise ParseError("There is nothing after the ^ sign. Write the power, for example x^2.")
     if toks[i] == "(":
         j = _group_end(toks, i)
         return "(" + _apply(toks[i + 1:j], var) + ")", j + 1
@@ -196,11 +213,11 @@ def _exponent(toks: list, i: int, var: str):
     if toks[i] in ("-", "+"):
         sign, i = toks[i], i + 1
         if i >= len(toks):
-            raise ParseError("missing exponent after '^'")
+            raise ParseError("There is nothing after the ^ sign. Write the power, for example x^2.")
     t = toks[i]
     if _is_num(t) or t == var or t in ("pi", "e", "E", "C"):
         return sign + t, i + 1
-    raise ParseError("could not read the exponent")
+    raise ParseError("I could not read the exponent. Try x^2 or x^(n+1).")
 
 
 def _bare_argument(toks: list, i: int, var: str, funcs: set):
@@ -237,7 +254,7 @@ def _function_app(toks: list, i: int, var: str, funcs: set):
     else:
         arg, i = _bare_argument(toks, i, var, funcs)
         if not arg:
-            raise ParseError(f"'{name}' needs something to apply to, for example {name}(x)")
+            raise ParseError(f"The function {name} needs an argument, for example {name}(x).")
     text = f"{name}({arg})"
     if power is not None:
         text = f"({text})^{power}"
@@ -302,21 +319,23 @@ def parse_math(text: str, var: str = "x", evaluate_derivatives: bool = False,
     faithful LaTeX previews. Use ``evaluate=True`` (default) for equivalence.
     """
     if text is None or not str(text).strip():
-        raise ParseError("empty input")
+        raise ParseError("This line is empty. Type an expression, for example 2x + 1.")
     s = normalize(str(text))
     if "=" in s:
-        raise ParseError("unexpected '=' in an expression")
+        raise ParseError("There is an equals sign in the middle of an expression. Use one expression per line, for example 2x + 1.")
     if not _ALLOWED.match(s):
-        raise ParseError("unsupported characters")
+        raise ParseError("This line has a character I cannot read. Use digits, letters, + - * / ^ and brackets, for example 3(x + 2).")
+    if s.count("(") != s.count(")"):
+        raise ParseError("The brackets do not match. Check that every ( has a closing ), for example (x + 1)^2.")
     s = rewrite_function_powers(s)
     s = rewrite_derivatives(s, var)
     s = resolve_names(s, var)
     try:
         expr = parse_expr(s, local_dict=symbol_table(var), transformations=TRANSFORMS, evaluate=evaluate)
     except Exception as exc:  # SymPy raises many types (SyntaxError, TokenError, TypeError...)
-        raise ParseError(f"could not read '{text}'") from exc
+        raise ParseError(f"I could not read '{text}'. Check the brackets and operators, for example 3(x + 2)^2.") from exc
     if not isinstance(expr, sp.Basic):
-        raise ParseError(f"could not read '{text}'")
+        raise ParseError(f"I could not read '{text}'. Check the brackets and operators, for example 3(x + 2)^2.")
     if evaluate_derivatives:
         expr = expr.doit()
     return expr
@@ -326,15 +345,32 @@ def parse_equation(text: str, var: str = "x", evaluate: bool = True) -> sp.Eq:
     """Parse ``lhs = rhs`` into an unevaluated Eq. Raises ParseError."""
     s = normalize(str(text))
     if s.count("=") != 1:
-        raise ParseError("an equation needs exactly one '='")
+        raise ParseError("An equation needs exactly one equals sign, for example 2x + 1 = 7.")
     lhs, rhs = s.split("=")
     return sp.Eq(parse_math(lhs, var, evaluate=evaluate), parse_math(rhs, var, evaluate=evaluate),
                  evaluate=False)
 
 
+def _drop_unit_factors(e: sp.Basic) -> sp.Basic:
+    """Remove the factor 1 that an unevaluated parse leaves in ``1/2`` (prints as ``1 \\cdot \\frac{1}{2}``)."""
+    if e.is_Atom or not e.args:
+        return e
+    args = [_drop_unit_factors(a) for a in e.args]
+    if isinstance(e, sp.Mul):
+        kept = [a for a in args if a != 1]
+        if len(kept) == 1:
+            return kept[0]
+        if kept and len(kept) != len(args):
+            return sp.Mul(*kept, evaluate=False)
+    try:
+        return e.func(*args, evaluate=False) if isinstance(e, (sp.Add, sp.Mul, sp.Pow)) else e.func(*args)
+    except Exception:
+        return e
+
+
 def to_latex(expr: sp.Basic) -> str:
     try:
-        return sp.latex(expr)
+        return sp.latex(_drop_unit_factors(expr), order="none")
     except Exception:
         return str(expr)
 
