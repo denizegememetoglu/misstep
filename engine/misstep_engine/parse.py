@@ -126,13 +126,87 @@ _LEAD_WORDS = re.compile(
 )
 
 
+def _brace_arg(s: str, i: int):
+    """s[i] should open a {group} (spaces before it are skipped). Returns (content, end) or None."""
+    while i < len(s) and s[i] == " ":
+        i += 1
+    if i >= len(s) or s[i] != "{":
+        return None
+    depth = 0
+    for j in range(i, len(s)):
+        if s[j] == "{":
+            depth += 1
+        elif s[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return s[i + 1:j], j + 1
+    return None
+
+
+def _latex_commands(s: str, name: str, nargs: int, build) -> str:
+    """Replace every \\name{a}{b} (nargs groups) with build(a, b); stops at the first malformed one."""
+    pat = re.compile(r"\\" + name + r"(?![A-Za-z])")
+    for _ in range(50):
+        m = pat.search(s)
+        if not m:
+            return s
+        args, j = [], m.end()
+        for _ in range(nargs):
+            g = _brace_arg(s, j)
+            if g is None:
+                return s
+            args.append(g[0])
+            j = g[1]
+        s = s[:m.start()] + build(*args) + s[j:]
+    return s
+
+
+_LATEX_NAMES = r"arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|sec|csc|cot|ln|log|exp"
+
+
+def latex_to_plain(text: str) -> str:
+    """Read LaTeX that a student pasted (often from a chat model): \\frac{x^2}{2} + C,
+    \\sqrt{x}, 3x^{2}, \\sin x, \\cdot, \\left( ... \\right), \\int ... \\, dx, x \\in \\{2, -2\\}, $...$.
+    Text without LaTeX marks comes back unchanged. Commands it does not know keep their
+    backslash, so the line is still reported as unreadable."""
+    s = str(text)
+    if "\\" not in s and "^{" not in s and "$" not in s:
+        return s
+    s = re.sub(r"\$+|\\[()\[\]]", " ", s)
+    s = re.sub(r"\\(?:left|right|big|Big|bigg|Bigg)(?![A-Za-z])\s*", "", s)
+    s = re.sub(r"\\(?:,|;|:|!|quad\b|qquad\b|displaystyle\b)", " ", s)
+    s = re.sub(r"\\(?:text|mathrm|operatorname|textrm|mathit)\s*\{([^{}]*)\}", r" \1 ", s)
+    s = re.sub(r"\\[dt]?frac\s*\{\s*d\s*\}\s*\{\s*d\s*([A-Za-z])\s*\}", r" d/d\1 ", s)
+    s = re.sub(r"\\[dt]?frac\s*\{\s*d\s*([A-Za-z])\s*\}\s*\{\s*d\s*([A-Za-z])\s*\}", r" d\1/d\2 ", s)
+    for name in ("dfrac", "tfrac", "frac"):
+        s = _latex_commands(s, name, 2, lambda a, b: f"(({a})/({b}))")
+    s = re.sub(r"\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}", r"((\2)^(1/(\1)))", s)
+    s = _latex_commands(s, "sqrt", 1, lambda a: f"sqrt({a})")
+    s = re.sub(r"\\(?:cdot|times|ast)(?![A-Za-z])", "*", s)
+    s = re.sub(r"\\div(?![A-Za-z])", "/", s)
+    s = re.sub(r"\\(?:pm)(?![A-Za-z])", "±", s)
+    s = re.sub(r"\\pi(?![A-Za-z])", "pi", s)
+    s = re.sub(r"\\int(?![A-Za-z])", "∫", s)
+    s = re.sub(r"\\in(?![A-Za-z])", "∈", s)
+    s = re.sub(r"\\(?:emptyset|varnothing)(?![A-Za-z])", "∅", s)
+    s = re.sub(r"\\(?:lvert|rvert|vert|mid)(?![A-Za-z])", "|", s)
+    s = re.sub(r"\\(%s)(?![A-Za-z])" % _LATEX_NAMES, r" \1 ", s)
+    # literal set braces survive (\\{2, -2\\}, or a list after ∈, = or a colon); grouping braces become brackets
+    s = s.replace("\\{", "\x00").replace("\\}", "\x01")
+    s = re.sub(r"(^|∈|=|:)\s*\{([^{}]*[,;][^{}]*|\s*)\}", lambda m: f"{m.group(1)} \x00{m.group(2)}\x01", s)
+    s = s.replace("{", "(").replace("}", ")")
+    s = s.replace("\x00", "{").replace("\x01", "}")
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def clean_line(text: str) -> str:
     """Drop words and marks a student may type around the math on a solution line: a leading
-    ``Answer:``, ``so``, ``therefore``, ``=>`` or ``∴`` and a sentence-ending period.
+    ``Answer:``, ``so``, ``therefore``, ``=>`` or ``∴`` and a sentence-ending period. LaTeX is
+    read as well (see latex_to_plain).
 
     Only for student lines and the line preview. The spoiler guard reads model replies with its
     own extraction and does not use this."""
-    s = str(text)
+    s = latex_to_plain(str(text))
     for _ in range(3):
         t = _LEAD_WORDS.sub("", s, count=1)
         if t == s:
