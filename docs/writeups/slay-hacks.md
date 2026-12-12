@@ -1,0 +1,74 @@
+# Misstep: SLAY HACKS 2026 write-up
+
+**Entrant:** Deniz Ege Memetoğlu, master's student at Izmir Institute of Technology, Turkey (solo)
+
+## Tagline (max 200 characters)
+
+A math tutor that checks your steps with SymPy in the browser, finds the first wrong line and asks a hint question. An optional LLM chats, but a symbolic guard blocks any answer leak.
+
+## Elevator pitch
+
+Chatbots grade math homework with confidence and are often wrong, or they just give the answer. Misstep uses a symbolic engine (SymPy in the browser) to decide which line is the first wrong one, names the likely mistake and gives a three-level Socratic hint. An optional LLM, with your own key, handles conversation and handwriting transcription, and every word it says is checked by the engine so it cannot reveal the solution.
+
+## Problem and solution
+
+**Problem.** A student who has worked a derivative or an equation and gets a wrong result has two poor options: ask a chatbot, which may hand over the answer or wrongly approve the work, or wait for a teacher. Fixing your own mistake is where the learning happens, and neither option protects that.
+
+**Who it is for.** First-year university and late high-school students in algebra, equations, derivatives and integrals, and teachers who want to hand students a tool that will not do the homework for them.
+
+**How it helps.** Misstep marks the first wrong line, names the likely mistake (17 types, such as "Missing chain rule" or "Lost a solution") and gives up to three hints that get more specific but never contain the corrected line or the answer.
+
+## AI implementation
+
+This is a neuro-symbolic design where the symbolic part makes every decision about correctness.
+
+- **Symbolic core (no model):** SymPy 1.14 running in Pyodide inside a Web Worker. It parses the lines, tests equivalence between consecutive lines (random sample points, then symbolic confirmation), locates the first break and ranks likely mistakes by comparing the wrong line with what the rule would have produced. This is a deterministic algorithm and the verdict is reproducible.
+- **LLM layer (optional, bring your own key):** two features. "Talk it through" is a conversational tutor that sees the problem, the first wrong line and the diagnosis, not the answer. "Scan handwritten work" sends a photo to a vision model and returns lines the student can edit before checking.
+- **Spoiler guard:** every LLM reply and every canned hint is passed to SymPy. It extracts mathematical expressions from the text and tests whether any of them is equivalent to the final answer or the corrected line. If so, the reply is discarded and replaced with a safe hint. This is how I get the benefit of a language model without trusting it with the answer.
+- **Frameworks:** Python, SymPy, Pyodide, React, TypeScript, Vite, KaTeX.
+
+## What it does and the working demo
+
+Live demo: https://denizegememetoglu.github.io/misstep/ (no sign-up). Pick "Derivatives", then "Differentiate f(x) = sin(3x^2)". Type `d/dx(sin(3x^2))` and `cos(3x^2)` on two lines and press "Check my work". Line 2 is circled in red as "Missing chain rule". "Show another hint" reveals levels 2 and 3. For the second example, pick "Solve x^2 = 5x" under "Equations" and write `x = 5`: Misstep reports "Lost a solution".
+
+Screenshots are in `docs/assets/` and the 2-3 minute video is at {{VIDEO_URL}}.
+
+## How I built it
+
+I started with the contract: the engine's JSON interface, the error taxonomy and the problem schema, so the engine, the web app, the data set and the evaluation could be built in parallel. The engine came first, then the Pyodide worker, then the UI, then the evaluation harness, then the optional LLM layer last, so the product never depended on it.
+
+## Evaluation
+
+A seeded-error benchmark injects one known mistake of each type into verified solutions. From `eval/results/summary.json`: first-wrong-line localization {{LOCALIZATION_ACC}}, mistake diagnosis {{DIAGNOSIS_ACC}}, false alarms on correct solutions {{FALSE_ALARM_RATE}}, spoiler rate {{SPOILER_RATE}}, median check time {{LATENCY_MEDIAN}} ms. I also ran the guard against deliberately leaky LLM replies: {{GUARD_TEST_NOTES}}.
+
+## Challenges I ran into
+
+- Equivalence is not simply simplify-and-compare. Equations need solution-set reasoning so that dividing by x, which loses x = 0, is caught.
+- Pyodide startup and per-check time. I kept checks fast with numeric sampling and lazy loading.
+- Defining "spoiler" precisely enough to test, including answers written in a different but equal form.
+
+## Accomplishments that I'm proud of
+
+A tutor where the part that can be wrong (the LLM) cannot decide correctness, and the part that decides correctness is testable. Also a static site with no backend and a benchmark that measures its own failure modes.
+
+## What I learned
+
+How much of "AI for education" is deciding where not to use a model. Using the model for conversation and the solver for truth made both easier to build and easier to trust.
+
+## What's next
+
+A classroom pilot, more topics, and a teacher view that shows which mistake types a class makes most.
+
+## Disclosure
+
+I used AI coding agents (Claude Code) to help write the code, and I directed the design and ran the tests. The math checking is deterministic SymPy, not an LLM. The LLM features are optional and bring your own key, and all replies pass through the SymPy guard. Everything was built during the event period; the repository was created on 12 December 2026.
+
+## Built with
+
+python, sympy, pyodide, webassembly, react, typescript, vite, web-workers, katex, github-pages, claude-code, neuro-symbolic-ai
+
+## Links
+
+- Try it: https://denizegememetoglu.github.io/misstep/
+- Code: https://github.com/denizegememetoglu/misstep
+- Video: {{VIDEO_URL}}

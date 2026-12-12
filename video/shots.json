@@ -1,0 +1,274 @@
+{
+  "_doc": {
+    "about": "Single source of truth for the Misstep demo video. The pipeline reads this file: narrate.py speaks each scene, record.mjs performs the actions, assemble.py builds captions and the final mp4.",
+    "narration": "Plain text, first person. Placeholders in {braces} are filled at render time from eval/results/summary.json (see numbers.py). Captions are generated from this text.",
+    "kinds": "slide: an HTML page from video/slides/ rendered by the recorder. app: the live Misstep UI.",
+    "actions": {
+      "slide": "{name}: show video/slides/<name>.html",
+      "open_app": "{}: load the app and wait until the math engine is ready (only done once, before capture starts)",
+      "click": "{text|testid|role+name}: glide the cursor to the control and click it",
+      "select_problem": "{id}: click a problem in the bank",
+      "type_line": "{index, text}: type into solution line number index at human pace",
+      "new_line": "{}: press Enter in the current line",
+      "clear_lines": "{}: remove all solution lines but the first and empty it",
+      "hover": "{text|testid}: glide the cursor to a control without clicking",
+      "wait_for": "{text|testid, timeout_ms}: wait until it is visible (soft: logs and continues)",
+      "pause": "{ms}: hold",
+      "close_dialog": "{}: press Escape"
+    },
+    "timing": "A scene ends when its actions are done and its narration (plus pad) has finished. audio_delay_s shifts the narration later inside the scene."
+  },
+  "max_total_s": 165,
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "slide",
+      "narration": "You finish a derivative, the answer comes out wrong, and you cannot see why. A chatbot will often hand you the whole solution, or call a correct line wrong. What you actually want is someone to point at the line where it broke. That is what I built.",
+      "actions": [
+        {
+          "slide": {
+            "name": "title"
+          }
+        }
+      ],
+      "manim": "Hook"
+    },
+    {
+      "id": "open",
+      "kind": "app",
+      "narration": "This is Misstep. You write your solution one line at a time, and it checks every line with SymPy. It runs entirely in this browser tab, with no account and no key.",
+      "actions": [
+        {
+          "pause": {
+            "ms": 2500
+          }
+        },
+        {
+          "hover": {
+            "testid": "check-button"
+          }
+        }
+      ]
+    },
+    {
+      "id": "type-wrong",
+      "kind": "app",
+      "narration": "I pick a chain rule problem: differentiate sine of three x squared. On the first line I restate it, and on the second I write the derivative as cosine of three x squared. I forgot the inner function.",
+      "actions": [
+        {
+          "select_problem": {
+            "id": "deriv-chain-02"
+          }
+        },
+        {
+          "type_line": {
+            "index": 0,
+            "text": "d/dx(sin(3x^2))"
+          }
+        },
+        {
+          "new_line": {}
+        },
+        {
+          "type_line": {
+            "index": 1,
+            "text": "cos(3x^2)"
+          }
+        },
+        {
+          "pause": {
+            "ms": 1200
+          }
+        }
+      ]
+    },
+    {
+      "id": "check",
+      "kind": "app",
+      "narration": "Now I press Check my work. The first line is fine, but line two gets the red pen, and Misstep names the likely mistake: missing chain rule. It does not tell me what the line should be.",
+      "audio_delay_s": 0.6,
+      "actions": [
+        {
+          "click": {
+            "testid": "check-button"
+          }
+        },
+        {
+          "wait_for": {
+            "testid": "diagnosis-card",
+            "timeout_ms": 20000
+          }
+        },
+        {
+          "pause": {
+            "ms": 2500
+          }
+        }
+      ]
+    },
+    {
+      "id": "hints",
+      "kind": "app",
+      "narration": "Then it asks me questions instead of giving the answer. The first hint points at the inner function. If I ask again, it names the rule, and then the exact piece I skipped. None of the hints contain the corrected line.",
+      "actions": [
+        {
+          "pause": {
+            "ms": 3500
+          }
+        },
+        {
+          "click": {
+            "testid": "more-hint"
+          }
+        },
+        {
+          "pause": {
+            "ms": 3500
+          }
+        },
+        {
+          "click": {
+            "testid": "more-hint"
+          }
+        },
+        {
+          "pause": {
+            "ms": 1500
+          }
+        }
+      ]
+    },
+    {
+      "id": "fix",
+      "kind": "app",
+      "narration": "Now I see it: I never multiplied by the derivative of three x squared. I fix line two and check again, and every line turns green.",
+      "actions": [
+        {
+          "type_line": {
+            "index": 1,
+            "text": "cos(3x^2) * 6x",
+            "replace": true
+          }
+        },
+        {
+          "click": {
+            "testid": "check-button"
+          }
+        },
+        {
+          "wait_for": {
+            "testid": "success-card",
+            "timeout_ms": 20000
+          }
+        },
+        {
+          "pause": {
+            "ms": 1500
+          }
+        }
+      ]
+    },
+    {
+      "id": "equations",
+      "kind": "app",
+      "narration": "Here is a different kind of mistake. Solve x squared equals five x. If I divide both sides by x and write x equals five, that line looks fine, but I have quietly lost the solution x equals zero. Misstep points at that line.",
+      "actions": [
+        {
+          "select_problem": {
+            "id": "eq-quad-02",
+            "topic": "Equations"
+          }
+        },
+        {
+          "type_line": {
+            "index": 0,
+            "text": "x^2 = 5x"
+          }
+        },
+        {
+          "new_line": {}
+        },
+        {
+          "type_line": {
+            "index": 1,
+            "text": "x = 5"
+          }
+        },
+        {
+          "click": {
+            "testid": "check-button"
+          }
+        },
+        {
+          "wait_for": {
+            "testid": "diagnosis-card",
+            "timeout_ms": 20000
+          }
+        },
+        {
+          "pause": {
+            "ms": 3000
+          }
+        }
+      ]
+    },
+    {
+      "id": "evaluation",
+      "kind": "slide",
+      "narration": "I did not want to trust a few demos, so I built a benchmark. It seeds known mistakes into correct solutions. On {n_error} seeded mistakes, Misstep finds the right line {loc} percent of the time, {false_alarm_phrase}, and {spoiler_phrase}. Naming the exact mistake is harder. It gets {diag} percent right today, and I report that number too.",
+      "actions": [
+        {
+          "slide": {
+            "name": "eval"
+          }
+        }
+      ]
+    },
+    {
+      "id": "how",
+      "kind": "slide",
+      "narration": "Your lines go to a web worker that runs Python and SymPy through Pyodide. SymPy decides which line is wrong. It is not a language model, so the same input always gives the same answer, and nothing leaves your device.",
+      "actions": [
+        {
+          "slide": {
+            "name": "how"
+          }
+        }
+      ],
+      "manim": "HowItWorks"
+    },
+    {
+      "id": "ai-chat",
+      "kind": "app",
+      "narration": "There is also an optional chat and a handwriting scan, if you bring your own API key. I did not use one in this video. Every model reply is checked by the same SymPy spoiler guard first, and if it contains the answer, it is replaced with the engine's own hint.",
+      "actions": [
+        {
+          "click": {
+            "role": "button",
+            "name": "AI settings"
+          }
+        },
+        {
+          "pause": {
+            "ms": 6000
+          }
+        },
+        {
+          "close_dialog": {}
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "kind": "slide",
+      "narration": "Misstep is open source under the MIT license, and it is live now. I built it with AI coding agents, but the checking is SymPy, not a model. Thanks for watching.",
+      "actions": [
+        {
+          "slide": {
+            "name": "end"
+          }
+        }
+      ]
+    }
+  ]
+}

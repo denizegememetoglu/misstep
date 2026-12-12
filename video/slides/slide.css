@@ -1,0 +1,15 @@
+:root{--paper:#f4eedf;--sheet:#fffdf6;--ink:#1b2130;--soft:#485066;--rule:#cfd9ec;--edge:#d9cfb8;--red:#b0211b;--green:#1d6b40}
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;background:var(--paper);color:var(--ink);
+  font-family:"Liberation Sans",Arial,sans-serif;
+  background-image:linear-gradient(rgba(60,90,150,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(60,90,150,.07) 1px,transparent 1px);
+  background-size:48px 48px}
+.serif{font-family:"Liberation Serif","DejaVu Serif",Georgia,serif;font-weight:700}
+.pen{font-family:"Caveat",cursive}
+.red{color:var(--red)}
+.wordmark{font-size:230px;line-height:1;letter-spacing:-4px}
+.wordmark .step{color:var(--red);position:relative}
+.wordmark .step::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:14px;
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 14' preserveAspectRatio='none'><path d='M2 9 C 40 2, 80 14, 120 7 S 210 2, 298 8' fill='none' stroke='%23b0211b' stroke-width='5' stroke-linecap='round'/></svg>") no-repeat;background-size:100% 100%}
+.fadein{animation:fi .6s ease both}@keyframes fi{from{opacity:0}to{opacity:1}}
