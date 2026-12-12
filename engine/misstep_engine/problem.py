@@ -79,7 +79,9 @@ def is_finished(pr: Prob, raw: sp.Basic, ev: sp.Basic) -> Tuple[bool, str, str]:
         return False, "not_simplified", fmt(raw)
     if t == "derivative":
         if ev.has(sp.Derivative):
-            d = next(iter(ev.atoms(sp.Derivative)))
+            # the first one in reading order (a set of atoms would pick a different one on each run)
+            written = [n for n in sp.preorder_traversal(raw) if isinstance(n, sp.Derivative)]
+            d = written[0] if written else min(ev.atoms(sp.Derivative), key=sp.default_sort_key)
             return False, "unevaluated", fmt(d)
         return True, "", ""
     return True, "", ""

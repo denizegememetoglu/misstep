@@ -95,3 +95,12 @@ test("checking with every line empty shows a nudge instead of failing silently",
   await page.getByTestId("check-button").click();
   await expect(page.getByTestId("nudge")).toContainText("Write at least one line");
 });
+
+test("a power tower and a huge number come back quickly instead of hanging the checker", async ({ page }) => {
+  // x^x^x^x at a sample point is 8^(8^16777216); 9^9^9 has 370 million digits
+  await page.goto(`/#${b64url({ t: "simplify", e: "x^x^x^x", l: ["x"] })}`);
+  await expect(page.getByTestId("results")).toHaveAttribute("data-final-status", "incorrect", { timeout: 150_000 });
+  await page.getByTestId("line-input").first().fill("9^9^9");
+  await page.getByTestId("check-button").click();
+  await expect(page.getByTestId("unparseable-card")).toContainText(/too big/i, { timeout: 20_000 });
+});

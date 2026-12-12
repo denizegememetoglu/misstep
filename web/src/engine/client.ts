@@ -37,7 +37,7 @@ export class EngineClient {
   private readyPromise: Promise<void>;
   progress: EngineProgress = { stage: "runtime", text: "Starting", pct: 0 };
 
-  constructor(private timeoutMs = 60_000, private loadTimeoutMs = 150_000) {
+  constructor(private timeoutMs = 30_000, private loadTimeoutMs = 150_000) {
     this.readyPromise = Promise.resolve();
     this.boot();
   }
@@ -116,6 +116,21 @@ export class EngineClient {
     else p.reject(new Error(m.error));
   }
 
+  /**
+   * A call ran past its time limit. Python cannot be interrupted inside the worker, so the worker
+   * would stay busy with it and every later call would queue behind it: replace the worker instead.
+   */
+  private restart(reason: string) {
+    if (this.watchdog) clearTimeout(this.watchdog);
+    this.worker.terminate();
+    this.pending.forEach((p) => {
+      clearTimeout(p.timer);
+      p.reject(new Error(reason));
+    });
+    this.pending.clear();
+    this.boot();
+  }
+
   /** Calls queue until the engine is ready; the timeout only starts once the request is actually sent. */
   async call<K extends FnName>(fn: K, payload: FnMap[K]["payload"], timeoutMs = this.timeoutMs): Promise<FnMap[K]["result"]> {
     await this.readyPromise;
@@ -123,7 +138,8 @@ export class EngineClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`Engine call "${fn}" timed out`));
+        reject(new Error("This took too long, so I stopped it and restarted the checker. Try smaller numbers or lower powers."));
+        this.restart("The checker was restarted. Please try again.");
       }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
       this.worker.postMessage({ id, fn, payload });

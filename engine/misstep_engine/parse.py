@@ -20,6 +20,8 @@ Pure Python + SymPy only: this file must run unchanged inside Pyodide.
 """
 from __future__ import annotations
 
+import functools
+import math
 import re
 from dataclasses import dataclass
 from typing import Optional
@@ -364,6 +366,82 @@ def symbol_table(var: str = "x", allow_integrals: bool = False) -> dict:
     return table
 
 
+# Limits that keep one line from running for minutes. SymPy works out a number to a number exactly,
+# so 9^9^9 would have 370 million digits, and 99999999! is just as hopeless.
+MAX_DIGITS = 4_000        # digits in an exact number a line may produce (Python prints at most 4300)
+MAX_POWER = 500           # whole-number power of a sum, product or function, e.g. (x + 1)^500
+MAX_POWER_VAR = 10_000    # power of the variable alone, e.g. x^10000
+MAX_FACTORIAL = 1_000
+
+_TOO_BIG = "This number is too big for me to work with. Try smaller numbers, for example 2^10."
+_TOO_HIGH = "This power is too high for me to work with. Try a smaller power, for example (x + 1)^5."
+_FACT_LIT = re.compile(r"(\d+)\s*!(?!=)")
+_MAY_GROW = re.compile(r"\^|\*\*|!")
+
+
+def _digits(e: sp.Basic) -> Optional[float]:
+    """Rough number of decimal digits of the exact number e stands for (numerator plus denominator),
+    read from an unevaluated parse. None when e is not built from whole numbers and fractions with
+    powers, products and sums (a decimal, pi or the variable); inf when it is far too large."""
+    if e.is_Rational:
+        p, q = abs(int(e.p)), int(e.q)
+        return (math.log10(p) if p else 0.0) + math.log10(q)
+    if e.is_Pow:
+        db, de = _digits(e.base), _digits(e.exp)
+        if db is None or de is None:
+            return None
+        return 0.0 if db == 0 else db * _size_bound(e.exp, de)
+    if e.is_Mul or e.is_Add:
+        total = 0.0
+        for a in e.args:
+            d = _digits(a)
+            if d is None:
+                return None
+            total += d
+        return total
+    return None
+
+
+def _size_bound(x: sp.Basic, digits: float) -> float:
+    """Upper bound for |x| when x has the given _digits."""
+    if x.is_Rational:
+        try:
+            return abs(float(x))
+        except OverflowError:
+            return math.inf
+    return math.inf if digits > 300 else 10.0 ** digits
+
+
+def check_size(e: sp.Basic, outer: float = 1.0) -> None:
+    """Raise ParseError if evaluating the unevaluated parse e would build a huge number or power."""
+    if e.is_Atom:
+        return
+    if e.is_Pow:
+        de = _digits(e.exp)
+        if de is not None:
+            n = _size_bound(e.exp, de)
+            db = _digits(e.base)
+            if db is not None:
+                if db and db * n > MAX_DIGITS:
+                    raise ParseError(_TOO_BIG)
+            elif outer * n > (MAX_POWER_VAR if e.base.is_Symbol else MAX_POWER):
+                raise ParseError(_TOO_HIGH)
+            check_size(e.base, outer * max(n, 1.0))
+            check_size(e.exp)
+            return
+    if isinstance(e, (sp.factorial, sp.factorial2)):
+        d = _digits(e.args[0])
+        if d is not None and _size_bound(e.args[0], d) > MAX_FACTORIAL:
+            raise ParseError(_TOO_BIG)
+    for a in e.args:
+        check_size(a, outer if (e.is_Mul or e.is_Add) else 1.0)
+
+
+@functools.lru_cache(maxsize=256)
+def _parse_unevaluated(s: str, var: str, allow_integrals: bool) -> sp.Basic:
+    return parse_expr(s, local_dict=symbol_table(var, allow_integrals), transformations=TRANSFORMS, evaluate=False)
+
+
 def parse_math(text: str, var: str = "x", evaluate_derivatives: bool = False,
                evaluate: bool = True, allow_integrals: bool = False) -> sp.Expr:
     """Parse one expression (no ``=``). Raises ParseError on failure.
@@ -389,8 +467,27 @@ def parse_math(text: str, var: str = "x", evaluate_derivatives: bool = False,
     s = rewrite_function_powers(s)
     s = rewrite_derivatives(s, var)
     s = resolve_names(s, var, ("Integral",) if allow_integrals else ())
+    for m in _FACT_LIT.finditer(s):
+        if len(m.group(1)) > 6 or int(m.group(1)) > MAX_FACTORIAL:
+            raise ParseError(_TOO_BIG)
+    grow = _MAY_GROW.search(s) is not None
     try:
-        expr = parse_expr(s, local_dict=symbol_table(var, allow_integrals), transformations=TRANSFORMS, evaluate=evaluate)
+        if evaluate:
+            if grow:
+                # look at the written form first: evaluating it is what could take forever
+                try:
+                    tree = _parse_unevaluated(s, var, allow_integrals)
+                except Exception:
+                    tree = None
+                if tree is not None:
+                    check_size(tree)
+            expr = parse_expr(s, local_dict=symbol_table(var, allow_integrals), transformations=TRANSFORMS, evaluate=True)
+        else:
+            expr = _parse_unevaluated(s, var, allow_integrals)
+            if grow:
+                check_size(expr)
+    except ParseError:
+        raise
     except Exception as exc:  # SymPy raises many types (SyntaxError, TokenError, TypeError...)
         raise ParseError(f"I could not read '{text}'. Check the brackets and operators, for example 3(x + 2)^2.") from exc
     if not isinstance(expr, sp.Basic):

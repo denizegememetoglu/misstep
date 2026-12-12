@@ -64,13 +64,54 @@ def needs_positive(expr: sp.Basic) -> bool:
     return False
 
 
+class SafePow(sp.Function):
+    """A power with a non-numeric exponent, evaluated by _safe_pow."""
+    nargs = 2
+
+
+class SafeExp(sp.Function):
+    """exp(), evaluated by _safe_exp."""
+    nargs = 1
+
+
+# natural log of the largest power or exponential worked out at a sample point (about 10^4343);
+# values above 1e15 are thrown away anyway, so this only skips points that could never be used
+_BIG_LOG = 1.0e4
+
+
+def _safe_pow(b, e):
+    ab = abs(b)
+    if ab != 0 and ab != 1 and abs(e) * abs(mpmath.log(ab)) > _BIG_LOG:
+        raise OverflowError("power too large to evaluate")
+    return b ** e
+
+
+def _safe_exp(a):
+    if abs(a) > _BIG_LOG:
+        raise OverflowError("exponential too large to evaluate")
+    return mpmath.exp(a)
+
+
+SAFE_MODULES = [{"SafePow": _safe_pow, "SafeExp": _safe_exp}, "mpmath"]
+
+
+def guard_powers(expr: sp.Basic) -> sp.Basic:
+    """Route powers with a non-numeric exponent and exp() through size checks before mpmath sees them.
+
+    Without this a power tower such as x^x^x^x hangs: at x = 8 it is 8^(8^16777216), and
+    mpmath works out integer powers by repeated squaring at a precision that grows with the
+    exponent, so one sample point would run for hours."""
+    expr = expr.replace(lambda e: e.is_Pow and not e.exp.is_Number, lambda e: SafePow(e.base, e.exp))
+    return expr.replace(lambda e: isinstance(e, sp.exp), lambda e: SafeExp(e.args[0]))
+
+
 def _compile(expr: sp.Basic, syms: tuple):
     key = (expr, syms)
     fn = _LAMBDA_CACHE.get(key)
     if fn is None:
         if len(_LAMBDA_CACHE) > 600:
             _LAMBDA_CACHE.clear()
-        fn = sp.lambdify(syms, expr, modules="mpmath")
+        fn = sp.lambdify(syms, guard_powers(expr), modules=SAFE_MODULES)
         _LAMBDA_CACHE[key] = fn
     return fn
 
@@ -98,10 +139,12 @@ class Sampler:
             self.points[name] = [round(rnd.uniform(-3.0, 3.0), 6) for _ in range(self.n)]
         return self.points[name]
 
-    def val(self, expr: sp.Basic) -> Optional[List[Optional[float]]]:
-        """Values of expr at every sample point; None if it cannot be evaluated at all."""
+    def val(self, expr: sp.Basic, dps: Optional[int] = None) -> Optional[List[Optional[float]]]:
+        """Values of expr at every sample point; None if it cannot be evaluated at all.
+
+        ``dps`` works the points out with that many digits instead of the usual 15 (not cached)."""
         expr = sp.sympify(expr)
-        if expr in self._cache:
+        if dps is None and expr in self._cache:
             return self._cache[expr]
         out: Optional[List[Optional[float]]]
         try:
@@ -111,12 +154,15 @@ class Sampler:
                 syms = tuple(sorted(expr.free_symbols, key=lambda s: s.name))
                 fn = _compile(expr, syms)
                 cols = [self._pts_for(s.name) for s in syms]
-                out = []
-                for k in range(self.n):
-                    out.append(_eval_point(fn, [c[k] for c in cols]))
+                if dps is None:
+                    out = [_eval_point(fn, [c[k] for c in cols]) for k in range(self.n)]
+                else:
+                    with mpmath.workdps(dps):
+                        out = [_eval_point(fn, [c[k] for c in cols]) for k in range(self.n)]
         except Exception:
             out = None
-        self._cache[expr] = out
+        if dps is None:
+            self._cache[expr] = out
         return out
 
 
@@ -210,16 +256,27 @@ def equal(a, b, var: str = "x") -> Optional[bool]:
     if not free:
         return _const_equal(a, b)
     s = Sampler(var, positive=needs_positive(a) or needs_positive(b))
-    va, vb = s.val(a), s.val(b)
-    r = vec_close(va, vb)
-    if r is None and va is not None and vb is not None:
-        idx = usable(va, vb)
-        # a single clear counterexample is enough to say "different"
-        for k in idx:
-            if abs(va[k] - vb[k]) > 1e-4 * (1.0 + max(abs(va[k]), abs(vb[k]))):
-                return False
+    r = _verdict(s.val(a), s.val(b))
+    if r is False:
+        # with 15 digits, big terms that cancel can make equal expressions look different, as in
+        # an expanded (2x - 3)^12 near x = 1.5: confirm with more digits before saying "different"
+        r = _verdict(s.val(a, dps=60), s.val(b, dps=60))
     if r is None:
         return _symbolic_equal(a, b)
+    return r
+
+
+def _verdict(va, vb) -> Optional[bool]:
+    r = vec_close(va, vb)
+    if r and all(max(abs(va[k]), abs(vb[k])) < 1e-9 for k in usable(va, vb)):
+        # every usable point is next to zero (x^2000 inside -1 < x < 1, too big elsewhere):
+        # matching there says nothing
+        return None
+    if r is None and va is not None and vb is not None:
+        # a single clear counterexample is enough to say "different"
+        for k in usable(va, vb):
+            if abs(va[k] - vb[k]) > 1e-4 * (1.0 + max(abs(va[k]), abs(vb[k]))):
+                return False
     return r
 
 
@@ -236,12 +293,45 @@ def _const_equal(a, b) -> Optional[bool]:
     return None
 
 
+# expand, cancel and simplify get very slow on high powers such as (x+1)^400
+_MAX_SYMBOLIC_POWER = 40
+# exact probe points for high powers: odd denominators, so a wrong line is very unlikely to vanish at all of them
+_PROBES = ((sp.Rational(3, 7), sp.Rational(-5, 11), sp.Rational(7, 13)),
+           (sp.Rational(-11, 17), sp.Rational(13, 19), sp.Rational(-2, 23)),
+           (sp.Rational(17, 29), sp.Rational(-19, 31), sp.Rational(23, 37)))
+
+
+def _max_power(e: sp.Basic) -> int:
+    m = 0
+    for p in e.atoms(sp.Pow):
+        if p.exp.is_Rational:
+            m = max(m, abs(int(p.exp.p)))
+    return m
+
+
+def _exact_points_equal(d: sp.Basic) -> Optional[bool]:
+    """For a rational function d: is it zero? Evaluated exactly at fixed rational points."""
+    syms = sorted(d.free_symbols, key=lambda s: s.name)
+    if not syms or not d.is_rational_function(*syms):
+        return None
+    zeros = 0
+    for probe in _PROBES:
+        sub = {s: probe[i % len(probe)] + i for i, s in enumerate(syms)}
+        v = d.xreplace(sub)
+        if not v.is_Rational:
+            continue                        # undefined at this point (division by zero)
+        if v != 0:
+            return False
+        zeros += 1
+    return True if zeros >= 2 else None
+
+
 def _symbolic_equal(a, b) -> Optional[bool]:
     """Bounded symbolic fallback when too few sample points are usable."""
     try:
         d = a - b
-        if sp.count_ops(d) > 120:
-            return None
+        if _max_power(d) > _MAX_SYMBOLIC_POWER or sp.count_ops(d) > 120:
+            return _exact_points_equal(d)
         for fn in (sp.expand, sp.cancel, sp.trigsimp):
             if fn(d) == 0:
                 return True

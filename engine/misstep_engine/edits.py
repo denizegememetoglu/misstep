@@ -121,7 +121,7 @@ class _Fn:
 
     def _mp(self):
         if self.fn_mp is None:
-            self.fn_mp = sp.lambdify(self._syms, self._expr, modules="mpmath")
+            self.fn_mp = sp.lambdify(self._syms, nm.guard_powers(self._expr), modules=nm.SAFE_MODULES)
         return self.fn_mp
 
     def eval(self, xs: Sequence, params: List[float]) -> List[Optional[float]]:
