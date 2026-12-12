@@ -27,7 +27,7 @@ def timed(fn, *args, limit=8.0):
 
 
 @pytest.mark.parametrize("text", ["9^9^9", "10^10^10", "2^40000", "2^-50000", "1^(9^9^9)",
-                                  "99999999!", "1001!", "(9^9)!", "(1/3)^9999"])
+                                  "99999999!", "1001!", "(9^9)!", "(1/3)^9999", "(10!)!", "(7!)!", "((4!)!)!"])
 @pytest.mark.parametrize("evaluate", [True, False])
 def test_huge_numbers_are_refused_quickly(text, evaluate):
     t0 = time.perf_counter()
@@ -36,7 +36,7 @@ def test_huge_numbers_are_refused_quickly(text, evaluate):
     assert time.perf_counter() - t0 < 1.0
 
 
-@pytest.mark.parametrize("text", ["x^10001", "(x+1)^501", "((x+1)^30)^40", "(x^200)^60", "(2x)^(10^10)", "e^(10^10)"])
+@pytest.mark.parametrize("text", ["x^10001", "(x+1)^501", "((x+1)^30)^40", "(x^200)^60", "(2x)^(10^10)", "e^(10^10)", "x^(10!)"])
 def test_too_high_powers_are_refused(text):
     with pytest.raises(ParseError, match="power is too high"):
         parse_math(text)
@@ -46,6 +46,8 @@ def test_too_high_powers_are_refused(text):
     ("2^1000", sp.Integer(2) ** 1000),
     ("100!", sp.factorial(100)),
     ("5!", sp.Integer(120)),
+    ("(3!)!", sp.Integer(720)),
+    ("x^(3!)", x ** 6),
     ("(-1)^(10^9)", sp.Integer(1)),
     ("(x+1)^500", (x + 1) ** 500),
     ("x^1000", x ** 1000),

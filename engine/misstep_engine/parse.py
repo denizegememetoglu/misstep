@@ -190,6 +190,8 @@ def latex_to_plain(text: str) -> str:
     s = re.sub(r"\\in(?![A-Za-z])", "∈", s)
     s = re.sub(r"\\(?:emptyset|varnothing)(?![A-Za-z])", "∅", s)
     s = re.sub(r"\\(?:lvert|rvert|vert|mid)(?![A-Za-z])", "|", s)
+    # \tan^{-1} x is arctan x (as chat models write it), not 1/tan x
+    s = re.sub(r"\\(sin|cos|tan)\s*\^\s*\{\s*-\s*1\s*\}", r" arc\1 ", s)
     s = re.sub(r"\\(%s)(?![A-Za-z])" % _LATEX_NAMES, r" \1 ", s)
     # literal set braces survive (\\{2, -2\\}, or a list after ∈, = or a colon); grouping braces become brackets
     s = s.replace("\\{", "\x00").replace("\\}", "\x01")
@@ -450,6 +452,30 @@ MAX_FACTORIAL = 1_000
 _TOO_BIG = "This number is too big for me to work with. Try smaller numbers, for example 2^10."
 _TOO_HIGH = "This power is too high for me to work with. Try a smaller power, for example (x + 1)^5."
 _FACT_LIT = re.compile(r"(\d+)\s*!(?!=)")
+_GROUP_FACT = re.compile(r"\)\s*!(?!=)")
+
+
+def _nested_factorial_too_big(s: str) -> bool:
+    """(7!)! or ((4!)!)!: the parser computes factorials of factorials itself, even unevaluated, so
+    check_size never sees them. A factorial of a bracket that holds another factorial is allowed only
+    when the inside is one small literal factorial, such as (3!)! = 720."""
+    for m in _GROUP_FACT.finditer(s):
+        depth, j = 0, m.start()
+        while j >= 0:
+            if s[j] == ")":
+                depth += 1
+            elif s[j] == "(":
+                depth -= 1
+                if depth == 0:
+                    break
+            j -= 1
+        inner = s[j + 1:m.start()]
+        if "!" not in inner.replace("!=", ""):
+            continue
+        lit = re.fullmatch(r"\s*(\d{1,6})\s*!\s*", inner)
+        if not lit or math.lgamma(int(lit.group(1)) + 1) > math.log(MAX_FACTORIAL):
+            return True
+    return False
 _MAY_GROW = re.compile(r"\^|\*\*|!")
 
 
@@ -473,6 +499,15 @@ def _digits(e: sp.Basic) -> Optional[float]:
                 return None
             total += d
         return total
+    if isinstance(e, (sp.factorial, sp.factorial2)):
+        # (10!)! or x^(10!): the size of a factorial of a known number, so nested ones are caught too
+        d = _digits(e.args[0])
+        if d is None:
+            return None
+        n = _size_bound(e.args[0], d)
+        if n > MAX_FACTORIAL:
+            return math.inf
+        return math.lgamma(n + 1) / math.log(10) if n >= 1 else 0.0
     return None
 
 
@@ -544,6 +579,8 @@ def parse_math(text: str, var: str = "x", evaluate_derivatives: bool = False,
     for m in _FACT_LIT.finditer(s):
         if len(m.group(1)) > 6 or int(m.group(1)) > MAX_FACTORIAL:
             raise ParseError(_TOO_BIG)
+    if _nested_factorial_too_big(s):
+        raise ParseError(_TOO_BIG)
     grow = _MAY_GROW.search(s) is not None
     try:
         if evaluate:
