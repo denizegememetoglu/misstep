@@ -43,6 +43,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--speed", type=float, default=1.0)
     args = ap.parse_args()
+    evalnums.snapshot()
     shots = json.loads((HERE / "shots.json").read_text())
     CACHE.mkdir(parents=True, exist_ok=True)
     kokoro = None
@@ -55,8 +56,13 @@ def main():
         wav = CACHE / f"{key}.wav"
         if not wav.exists():
             if kokoro is None:
+                import onnxruntime as ort
                 from kokoro_onnx import Kokoro
-                kokoro = Kokoro(MODEL, VOICES)
+                so = ort.SessionOptions()
+                so.intra_op_num_threads = 2   # shared machine: keep the CPU footprint small
+                so.inter_op_num_threads = 1
+                kokoro = Kokoro.from_session(
+                    ort.InferenceSession(MODEL, sess_options=so, providers=["CPUExecutionProvider"]), VOICES)
             t0 = time.time()
             samples, sr = kokoro.create(tts, voice=VOICE, speed=args.speed, lang=LANG)
             sf.write(wav, samples, sr)

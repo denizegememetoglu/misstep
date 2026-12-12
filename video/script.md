@@ -1,109 +1,46 @@
-# Misstep demo video script
+# Misstep demo video
 
-Target length 2:45 or less (about 345 words at 140 words per minute, plus pauses). Screen recording at 1920x1080, calm voice-over, first person. The machine-readable version is `shots.json`; keep the two in sync.
+Source of truth: `shots.json` (narration text and recorder actions). This file explains the structure; the narration
+text lives only in `shots.json` so the two cannot drift. Placeholders such as `{loc}` are filled at render time from
+`eval/results/summary.json` by `evalnums.py`, never hard-coded.
 
-Before recording: load the live site once so Pyodide is cached, fill `eval/results/localization.png` from the real run, check the problem ids in `shots.json` against `data/problems.json` (deriv-chain-02 is fixed by the contract; the equations id is a guess), and replace `{{...}}` numbers in the captions.
+Length: the hackathon limits are in `docs/hackathons.md` (GenHacks: up to 3 minutes, YouTube or Vimeo with embedding on;
+SLAY HACKS recommends 2 to 4 minutes; ConstructEd has no limit). The pipeline fails if the video exceeds 2:55 (GenHacks hard limit 3:00); aim for 2:50 or less.
+Voice: Kokoro `af_heart`, speed 1.0, first person, no music. Captions are burned in and also written to `misstep-demo.srt`.
 
-| Time | Scene |
-| --- | --- |
-| 0:00-0:20 | hook |
-| 0:20-0:29 | open |
-| 0:29-0:43 | type-wrong |
-| 0:43-0:57 | check |
-| 0:57-1:11 | hints |
-| 1:11-1:22 | fix |
-| 1:22-1:41 | equations |
-| 1:41-1:59 | evaluation |
-| 1:59-2:17 | how |
-| 2:17-2:32 | ai-chat |
-| 2:32-2:45 | close |
+| Scene | Kind | What is on screen |
+| --- | --- | --- |
+| hook | Manim (`manim/hook.py`) | A notebook solution of d/dx sin(3x^2) is written line by line, the red pen circles line 2 with the note "chain rule?", then the wordmark and tagline. Fallback: `slides/title.html`. |
+| open | app | The empty editor and the Check button. |
+| type-wrong | app | Pick Derivatives and the chain-rule problem, type the correct first line and the wrong second line. |
+| check | app | Check my work: line 1 green, line 2 red pen, diagnosis card. |
+| hints | app | Show another hint twice. |
+| fix | app | Correct line 2, check again, success card. |
+| equations | app | Solve x^2 = 5x, write the "divide by x" line, Misstep points at it. |
+| evaluation | slide (`slides/eval.html`) | `eval/results/localization.png` plus four cards (lowest localization of the three sets, held-out and hand-written diagnosis, worst false-alarm rate), each labelled with its set. Numbers come from `eval/results/summary.json` and `eval/heldout/results/summary.json`. |
+| how | Manim (`manim/how.py`) | Lines, web worker with Pyodide and SymPy, green check and red X at the first break, a hint that asks a question. Fallback: `slides/how.html` (architecture diagram). |
+| ai-chat | app | The optional AI settings dialog only (no key, no model reply is ever shown or faked). |
+| guard | slide (`slides/guard.html`) | `eval/guard/results/guard.png`, "92 of 98 leaks blocked on the first run" (fixed history from `eval/guard/README.md`) next to the current numbers read from `eval/guard/results/summary.json`. |
+| close | slide (`slides/end.html`) | Live link, repository link, "Built by Deniz Ege Memetoğlu". |
 
-## 0:00-0:20  hook
+## Rules
 
-**Narration:** You finish a derivative, the answer is wrong, and you paste it into a chatbot. It hands you the answer, or tells you a correct line is wrong. What you want is someone to say: this is the line where it broke.
+- No chatbot is named or imitated on screen.
+- The app footage is a real screen recording of the running app; the engine is fully loaded before capture starts.
+- Do not claim anything the benchmark does not show. The eval slide prints the diagnosis accuracy next to the localization accuracy.
+- Upload (manually, later) to YouTube or Vimeo with embedding on; public or unlisted, not private.
 
-**On screen:** Title card: `docs/assets/cover.png` for the first 3 seconds, then cut to a screen recording of a chatbot reply that is a full worked answer (mock it, do not name a product), then a red cross over a green-checked line.
+## How to re-render
 
-**Caption:** Chatbots hand out answers or grade confidently wrong.
+```bash
+nice -n 15 /var/tmp/heavy-slots/heavy timeout 1500 ./video/render.sh     # on the shared laptop; plain ./video/render.sh elsewhere
+# -> video/build/misstep-demo.mp4 and video/build/misstep-demo.srt
+```
 
-## 0:20-0:29  open
+1. `narrate.py` speaks `shots.json` with Kokoro `af_heart` (cached per text under `build/audio/cache/`, so only changed scenes are regenerated) and copies the three eval summaries (main, held-out, guard) to `build/summary_snapshot.json`, so the spoken numbers and the eval slide always match.
+2. `manim/hook.py` and `manim/how.py` are rendered to `build/manim/*.mp4` (1080p30, cached by source and narration). If a render fails the recorder falls back to `slides/title.html` and `slides/how.html`.
+3. `record.mjs` serves a private copy of `web/dist` (or `BASE=<url>`), waits for the math engine, then records the app scenes and the HTML slides as screencast frames (JPEG quality 92) and writes the scene start times.
+4. `assemble.py` builds constant 30 fps segments, places the narration at the recorded starts, normalizes loudness to -16 LUFS, burns in captions and writes the sidecar `.srt`. It exits with an error if the video is longer than 2:45.
 
-**Narration:** This is Misstep. It checks your steps with SymPy, and it runs entirely in this browser tab.
-
-**On screen:** Open the live site. Show the engine-loading state once, then the empty editor and the buttons.
-
-**Caption:** No account. No key. Runs in the browser.
-
-## 0:29-0:43  type-wrong
-
-**Narration:** I pick Derivatives and the problem: differentiate sine of three x squared. I restate it, then write the derivative as cosine of three x squared. I forgot the inner function.
-
-**On screen:** Click `Derivatives`, select `Differentiate f(x) = sin(3x^2)` (id `deriv-chain-02`). Type line 1 `d/dx(sin(3x^2))`, add a line, type line 2 `cos(3x^2)`. Show the live LaTeX preview of each line.
-
-## 0:43-0:57  check
-
-**Narration:** I press Check my work. Line two gets the red pen, and Misstep names the likely mistake: missing chain rule. It does not tell me what the line should be.
-
-**On screen:** Click `Check my work`. Line 1 turns green, line 2 gets the red pen and the label `Missing chain rule`. Hold on the red pen.
-
-**Caption:** First wrong line: line 2. Likely mistake: Missing chain rule.
-
-## 0:57-1:11  hints
-
-**Narration:** The first hint is a question about the inner function. Another hint names the rule. A third points at the exact piece. None of them contain the answer.
-
-**On screen:** Show hint level 1, click `Show another hint` for level 2, again for level 3. Zoom slightly on the hint text.
-
-**Caption:** Three hint levels. Never the corrected line.
-
-## 1:11-1:22  fix
-
-**Narration:** Now I see it: the derivative of three x squared is missing. I fix line two, check again, and everything turns green.
-
-**On screen:** Replace line 2 with `cos(3x^2) * 6x`. Click `Check my work`. Both lines green, status `Correct`.
-
-## 1:22-1:41  equations
-
-**Narration:** A different mistake. Solve x squared equals five x. Divide both sides by x and write x equals five, and the line looks fine, but I lost a solution. Misstep catches it and asks what happens when x is zero.
-
-**On screen:** Click `Equations`, pick `Solve x^2 = 5x`. Type `x = 5`. Click `Check my work`. Show `Lost a solution` and the hint.
-
-**Caption:** Dividing by x loses x = 0.
-
-## 1:41-1:59  evaluation
-
-**Narration:** I did not want to trust a few demos, so I built a benchmark. It injects known mistakes into correct solutions and measures how often Misstep finds the right line, names the mistake, or complains about correct work.
-
-**On screen:** Cut to the evaluation chart (`eval/results/localization.png`), then the diagnosis confusion chart if there is time. Overlay the real numbers as captions.
-
-**Caption:** Seeded-error benchmark: localization, diagnosis, false alarms, spoilers.
-
-## 1:59-2:17  how
-
-**Narration:** Your lines go to a web worker running Python and SymPy through Pyodide. SymPy decides which line is wrong. It is not a language model, so the same input gives the same answer, and nothing leaves your device.
-
-**On screen:** Click `How it works` and show the architecture diagram (`docs/assets/architecture.png`). Trace worker, Pyodide and SymPy with the cursor.
-
-## 2:17-2:32  ai-chat
-
-**Narration:** With your own API key there is an optional chat and a handwriting scan. Every reply from the model is checked by SymPy first, so it cannot give you the answer.
-
-**On screen:** Show the settings panel where a key goes (leave it empty), then the `Talk it through` panel with one pre-recorded exchange in which the guard replaces a leaky reply. Keep this to 10 seconds.
-
-**Caption:** Optional. Bring your own key. Replies pass the spoiler guard.
-
-## 2:32-2:45  close
-
-**Narration:** Misstep is open source under the MIT license. Try it at the link on screen. I built it with AI coding agents; the checking is SymPy, not a model.
-
-**On screen:** Cover image, then the repo and live URLs large on screen. Fade out.
-
-**Caption:** denizegememetoglu.github.io/misstep  |  github.com/denizegememetoglu/misstep
-
-## Recording notes
-
-- Record the voice-over first, then cut the screen capture to it. Leave half a second of silence between scenes.
-- Type at a readable pace. In the final cut, speed up typing, not results.
-- No music over the narration. Keep captions to one line.
-- Upload to YouTube or Vimeo with embedding turned on (GenHacks requires it). Visibility: public or unlisted, not private.
-- Do not name any commercial chatbot on screen.
+Useful switches: `SKIP_RECORD=1` (re-assemble only), `BASE=https://denizegememetoglu.github.io/misstep/` (record the deployed site), `SPEED=1.05`.
+After the app UI changes, check the log for `MISSING UI` lines: those are controls the recorder could not find (edit the actions in `shots.json`).

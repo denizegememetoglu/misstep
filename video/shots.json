@@ -14,11 +14,12 @@
       "hover": "{text|testid}: glide the cursor to a control without clicking",
       "wait_for": "{text|testid, timeout_ms}: wait until it is visible (soft: logs and continues)",
       "pause": "{ms}: hold",
-      "close_dialog": "{}: press Escape"
+      "close_dialog": "{}: press Escape",
+      "scroll_top": "{}: scroll the page to the top"
     },
     "timing": "A scene ends when its actions are done and its narration (plus pad) has finished. audio_delay_s shifts the narration later inside the scene."
   },
-  "max_total_s": 165,
+  "max_total_s": 175,
   "scenes": [
     {
       "id": "hook",
@@ -31,21 +32,20 @@
           }
         }
       ],
-      "manim": "Hook"
+      "manim": "Hook",
+      "manim_file": "hook.py"
     },
     {
       "id": "open",
       "kind": "app",
-      "narration": "This is Misstep. You write your solution one line at a time, and it checks every line with SymPy. It runs entirely in this browser tab, with no account and no key.",
+      "narration": "This is Misstep. You write your solution one line at a time, and it checks every line with SymPy, all in this browser tab. No account, no key.",
       "actions": [
         {
-          "pause": {
-            "ms": 2500
-          }
+          "scroll_top": {}
         },
         {
-          "hover": {
-            "testid": "check-button"
+          "pause": {
+            "ms": 3000
           }
         }
       ]
@@ -53,7 +53,7 @@
     {
       "id": "type-wrong",
       "kind": "app",
-      "narration": "I pick a chain rule problem: differentiate sine of three x squared. On the first line I restate it, and on the second I write the derivative as cosine of three x squared. I forgot the inner function.",
+      "narration": "I pick a chain rule problem: differentiate sine of three x squared. I restate it on line one, then write the derivative as cosine of three x squared. I forgot the inner function.",
       "actions": [
         {
           "select_problem": {
@@ -109,7 +109,7 @@
     {
       "id": "hints",
       "kind": "app",
-      "narration": "Then it asks me questions instead of giving the answer. The first hint points at the inner function. If I ask again, it names the rule, and then the exact piece I skipped. None of the hints contain the corrected line.",
+      "narration": "Then it asks me questions instead of giving the answer. The first hint asks what else the chain rule needs. If I ask again, it spells out the rule. None of them gives me the corrected line.",
       "actions": [
         {
           "pause": {
@@ -171,7 +171,7 @@
     {
       "id": "equations",
       "kind": "app",
-      "narration": "Here is a different kind of mistake. Solve x squared equals five x. If I divide both sides by x and write x equals five, that line looks fine, but I have quietly lost the solution x equals zero. Misstep points at that line.",
+      "narration": "A different kind of mistake. Solve x squared equals five x. If I divide both sides by x and write x equals five, that line looks fine, but I quietly lost the solution x equals zero. Misstep points at that line.",
       "actions": [
         {
           "select_problem": {
@@ -215,7 +215,7 @@
     {
       "id": "evaluation",
       "kind": "slide",
-      "narration": "I did not want to trust a few demos, so I built a benchmark. It seeds known mistakes into correct solutions. On {n_error} seeded mistakes, Misstep finds the right line {loc} percent of the time, {false_alarm_phrase}, and {spoiler_phrase}. Naming the exact mistake is harder. It gets {diag} percent right today, and I report that number too.",
+      "narration": "I did not want to trust a few demos, so I built three benchmarks. On all of them, Misstep finds the first wrong line {loc_min} percent of the time, with {false_alarm_phrase}. Naming the mistake is harder. It gets {hw_diag} percent on my hand-written set, and {ho_diag} percent on the held-out set I ran once at the end. That held-out number is the honest one.",
       "actions": [
         {
           "slide": {
@@ -235,22 +235,29 @@
           }
         }
       ],
-      "manim": "HowItWorks"
+      "manim": "HowItWorks",
+      "manim_file": "how.py"
     },
     {
       "id": "ai-chat",
       "kind": "app",
-      "narration": "There is also an optional chat and a handwriting scan, if you bring your own API key. I did not use one in this video. Every model reply is checked by the same SymPy spoiler guard first, and if it contains the answer, it is replaced with the engine's own hint.",
+      "narration": "There is also an optional chat and handwriting scan, if you bring your own API key. I did not use one in this video.",
       "actions": [
         {
           "click": {
             "role": "button",
-            "name": "AI settings"
+            "name": "More options"
+          }
+        },
+        {
+          "click": {
+            "role": "button",
+            "name": "AI helpers"
           }
         },
         {
           "pause": {
-            "ms": 6000
+            "ms": 4000
           }
         },
         {
@@ -259,9 +266,21 @@
       ]
     },
     {
+      "id": "guard",
+      "kind": "slide",
+      "narration": "The chat tutor is optional and never decides what is correct. Every reply goes through the engine first, and a reply that gives the answer is blocked. On replies written blind by another model, it blocked 92 of 98 leaks on the first run.",
+      "actions": [
+        {
+          "slide": {
+            "name": "guard"
+          }
+        }
+      ]
+    },
+    {
       "id": "close",
       "kind": "slide",
-      "narration": "Misstep is open source under the MIT license, and it is live now. I built it with AI coding agents, but the checking is SymPy, not a model. Thanks for watching.",
+      "narration": "Misstep is open source under the MIT license, and it is live now. I built it with AI coding agents, but the checking is SymPy, not a model.",
       "actions": [
         {
           "slide": {

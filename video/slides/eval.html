@@ -1,33 +1,41 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="slide.css">
 <style>
- .card{position:absolute;top:735px;width:405px;height:215px;background:var(--sheet);border:3px solid var(--edge);border-radius:22px;padding:22px 26px;
+ .card{position:absolute;top:640px;width:405px;height:230px;background:var(--sheet);border:3px solid var(--edge);border-radius:22px;padding:20px 26px;
   box-shadow:0 8px 20px rgba(60,50,30,.12)}
- .big{font-size:96px;font-weight:700;line-height:1}
- .lab{font-size:30px;line-height:1.2;color:var(--soft);margin-top:12px}
+ .big{font-size:84px;font-weight:700;line-height:1}
+ .lab{font-size:27px;line-height:1.2;color:var(--soft);margin-top:10px}
+ .set{font-size:20px;white-space:nowrap;letter-spacing:1px;color:var(--soft);text-transform:uppercase;margin-bottom:6px;min-height:26px}
 </style>
 <div id="stage" class="fadein">
-  <h1 class="serif" style="position:absolute;left:90px;top:34px;font-size:60px">Tested on seeded mistakes</h1>
-  <div id="sub" style="position:absolute;left:92px;top:112px;font-size:30px;color:var(--soft)"></div>
-  <div style="position:absolute;left:300px;top:165px;width:1320px;height:540px;background:#fff;border:3px solid var(--edge);border-radius:18px;
+  <h1 class="serif" style="position:absolute;left:90px;top:30px;font-size:58px">Tested on three benchmarks</h1>
+  <div id="sub" style="position:absolute;left:92px;top:104px;font-size:27px;color:var(--soft)"></div>
+  <div style="position:absolute;left:300px;top:150px;width:1320px;height:470px;background:#fff;border:3px solid var(--edge);border-radius:18px;
     display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(60,50,30,.12)">
-    <img src="/eval/results/localization.png" style="max-width:1280px;max-height:510px">
+    <img src="/eval/results/localization.png" style="max-width:1280px;max-height:440px">
   </div>
   <div id="cards"></div>
 </div>
 <script src="fit.js"></script><script src="/video/build/slides_data.js"></script>
 <script>
- var d = window.SUMMARY, s = d && (d.synthetic || d);
- var pct = function(v){ return (Math.round(v*10)/10).toString().replace(/\.0$/,"") + "%"; };
- var items = !s ? null : [
-  ["" + pct(s.localization_acc), "of wrong solutions: the first wrong line is found", "var(--green)"],
-  ["" + pct(s.diagnosis_acc), "of the time the mistake type is named correctly", "var(--ink)"],
-  ["" + pct(s.false_alarm_rate), "false alarms on correct solutions (" + s.n_correct + " tested)", s.false_alarm_rate > 0 ? "var(--red)" : "var(--green)"],
-  ["" + s.spoilers + " / " + s.hints_checked, "hints that gave away the answer", s.spoilers > 0 ? "var(--red)" : "var(--green)"]
- ];
+ var D = window.SUMMARY || {}, M = D.main || {}, syn = M.synthetic || M, hw = M.hand_written || null, ho = (D.heldout || {}).overall || null;
+ var ok = syn && syn.localization_acc != null && hw && ho;
+ var pct = function(v){ return v == null ? "n/a" : (Math.round(v*10)/10).toString().replace(/\.0$/,"") + "%"; };
+ var cards;
+ if (!ok) {
+   cards = [["pending","first wrong line","",""],["pending","mistake type","",""],["pending","mistake type","",""],["pending","false alarms","",""]];
+ } else {
+   var fa = Math.max(syn.false_alarm_rate || 0, hw.false_alarm_rate || 0, ho.false_alarm_pct || 0);
+   cards = [
+     [pct(Math.min(syn.localization_acc, hw.localization_acc, ho.localization_pct)), "first wrong line found", "all three sets, lowest", "var(--green)"],
+     [pct(ho.diagnosis_exact_pct), "mistake type named", "held-out \u00b7 " + ho.n + " attempts", "var(--ink)"],
+     [pct(hw.diagnosis_acc), "mistake type named", "hand-written \u00b7 " + hw.n_cases + " attempts", "var(--soft)"],
+     [pct(fa), "false alarms on correct work", "all three sets, worst", fa === 0 ? "var(--green)" : "var(--red)"]
+   ];
+ }
  var html = "";
- (items || [["pending","localization",""],["pending","diagnosis",""],["pending","false alarms",""],["pending","spoilers",""]]).forEach(function(it,i){
-   html += '<div class="card" style="left:'+(90+i*435)+'px"><div class="big" style="color:'+(it[2]||"var(--soft)")+'">'+it[0]+'</div><div class="lab">'+it[1]+'</div></div>';
+ cards.forEach(function(c,i){
+   html += '<div class="card" style="left:'+(105+i*435)+'px"><div class="set">'+c[2]+'</div><div class="big" style="color:'+(c[3]||"var(--soft)")+'">'+c[0]+'</div><div class="lab">'+c[1]+'</div></div>';
  });
  document.getElementById("cards").innerHTML = html;
- document.getElementById("sub").textContent = s ? (s.n_cases + " synthetic cases (" + s.n_error + " with a seeded mistake), deterministic engine, no model in the loop") : "results pending";
+ document.getElementById("sub").textContent = ok ? ("synthetic: " + syn.n_cases + " attempts  ·  hand-written: " + hw.n_cases + " attempts  ·  held-out (written independently, run once): " + ho.n + " attempts. No language model decides anything.") : "results pending";
 </script>

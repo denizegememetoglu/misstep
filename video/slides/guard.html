@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="slide.css">
+<style>
+ .card{position:absolute;top:690px;width:560px;height:200px;background:var(--sheet);border:3px solid var(--edge);border-radius:22px;padding:20px 28px;
+  box-shadow:0 8px 20px rgba(60,50,30,.12)}
+ .big{font-size:78px;font-weight:700;line-height:1}
+ .lab{font-size:27px;line-height:1.2;color:var(--soft);margin-top:10px}
+</style>
+<div id="stage" class="fadein">
+  <h1 class="serif" style="position:absolute;left:90px;top:30px;font-size:58px">The spoiler guard</h1>
+  <div style="position:absolute;left:90px;top:104px;font-size:27px;color:var(--soft)">Replies written by a different model that never saw the guard code. Optional feature; the checker never needs it.</div>
+  <div style="position:absolute;left:310px;top:150px;width:1300px;height:520px;background:#fff;border:3px solid var(--edge);border-radius:18px;
+    display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(60,50,30,.12)">
+    <img src="/eval/guard/results/guard.png" style="max-width:1260px;max-height:490px">
+  </div>
+  <div class="card" style="left:375px"><div class="big" style="color:var(--green)">92 of 98</div>
+    <div class="lab">leaks blocked on the first run, blind set 2 (1 of 98 safe replies blocked)</div></div>
+  <div class="card" style="left:985px"><div class="big" id="now">pending</div>
+    <div class="lab" id="nowlab">after fixing the misses (no longer blind)</div></div>
+</div>
+<script src="fit.js"></script><script src="/video/build/slides_data.js"></script>
+<script>
+ var g = (window.SUMMARY || {}).guard, b = g && g.blind_sets && g.blind_sets[1] && g.blind_sets[1].results;
+ if (b) { document.getElementById("now").textContent = b.leak.blocked + " of " + b.leak.n;
+          document.getElementById("nowlab").textContent = "leaks blocked now, " + b.safe.blocked + " of " + b.safe.n + " safe replies blocked (no longer blind)"; }
+</script>
