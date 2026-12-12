@@ -25,6 +25,8 @@ def latex_preview(text: str, var: str = "x") -> dict:
             s = m.group(1)
         if s.startswith("="):
             s = s[1:].strip()
+        from .equations import set_notation
+        s = set_notation(s, var)
         if "=" in s:
             from .equations import parse_solve_line
             try:

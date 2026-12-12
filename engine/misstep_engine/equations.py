@@ -63,6 +63,24 @@ def _has_var(var: str, text: str) -> bool:
     return re.search(r"(?<![A-Za-z])%s(?![A-Za-z])" % re.escape(var), text) is not None
 
 
+_SET_PREFIX = re.compile(r"^\s*(?:(?:the\s+)?solution\s+set(?:\s+is)?|solutions?(?:\s+are)?|s)\s*[:=]?\s*(?=\{)", re.I)
+
+
+def set_notation(text: str, var: str = "x") -> str:
+    """Rewrite a solution written as a set, ``{2, -2}``, ``x ∈ {2, -2}`` or ``S = {2, -2}``,
+    as ``x = 2, -2``. Anything else comes back unchanged.
+
+    Only for student lines and the line preview: the spoiler guard reads model replies its own way."""
+    s = _SET_PREFIX.sub("", str(text).strip(), count=1)
+    m = re.fullmatch(r"(?:%s\s*(?:∈|\\in|in)\s*)?\{(.*)\}" % re.escape(var), s, flags=re.S)
+    if not m:
+        return text
+    inner = m.group(1).strip()
+    if not inner:
+        return "no solution"
+    return inner if "=" in inner else f"{var} = {inner}"
+
+
 def parse_solve_line(text: str, var: str = "x") -> SolLine:
     s = normalize(text)
     s = s.replace("{", "").replace("}", "")

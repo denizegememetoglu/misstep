@@ -288,7 +288,7 @@ def _check_solve_steps(pr: Prob, steps: List[str], out: List[dict], state: dict)
             out.append(_step(i, text, "", "not_checked", "Empty line (ignored)."))
             continue
         try:
-            line = eqs.parse_solve_line(clean_line(text), pr.var)
+            line = eqs.parse_solve_line(eqs.set_notation(clean_line(text), pr.var), pr.var)
         except ParseError as exc:
             out.append(_step(i, text, "", "unparseable", str(exc)))
             err = ("unparseable", i, str(exc))
