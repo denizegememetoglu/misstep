@@ -109,11 +109,11 @@
     {
       "id": "hints",
       "kind": "app",
-      "narration": "Then it asks me questions instead of giving the answer. The first hint asks what else the chain rule needs. If I ask again, it spells out the rule. None of them gives me the corrected line.",
+      "narration": "Then it asks me questions instead of giving the answer. The first hint says something is still missing from the line. The next one names the chain rule, and the last points at the part inside. None of them gives me the corrected line.",
       "actions": [
         {
           "pause": {
-            "ms": 3500
+            "ms": 3000
           }
         },
         {
@@ -123,7 +123,7 @@
         },
         {
           "pause": {
-            "ms": 3500
+            "ms": 3200
           }
         },
         {
@@ -133,7 +133,7 @@
         },
         {
           "pause": {
-            "ms": 1500
+            "ms": 2000
           }
         }
       ]

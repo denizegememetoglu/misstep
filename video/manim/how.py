@@ -19,8 +19,11 @@ class HowItWorks(Timed, MovingCameraScene):
         for i, (t, n) in enumerate(rows):
             card = RoundedRectangle(corner_radius=0.15, width=2.8, height=0.95, fill_color=PAPER, fill_opacity=1, stroke_color=EDGE, stroke_width=2.5)
             card.move_to([-4.75, 1.5 - 1.7 * i, 0])
-            txt = Text(t, font=PEN, font_size=40, color=HAND).move_to(card).shift(0.22 * RIGHT)
             num = Text(n, font=SANS, font_size=22, color="#9aa1b3").move_to(card.get_left() + 0.3 * RIGHT)
+            txt = Text(t, font=PEN, font_size=40, color=HAND)
+            txt.scale_to_fit_width(min(txt.width, card.width - 0.8))
+            txt.next_to(num, RIGHT, buff=0.22)
+            txt.set_y(card.get_center()[1])
             cards.append(card); texts.append(VGroup(txt, num))
         lab = Text("your lines", font=SANS, font_size=26, color=SOFT).next_to(cards[0], UP, buff=0.35)
         # engine box
@@ -28,7 +31,7 @@ class HowItWorks(Timed, MovingCameraScene):
         eng_t = VGroup(Text("Web Worker", font=SANS, weight=BOLD, font_size=28, color=INK),
                        Text("Pyodide (Python in WebAssembly)", font=SANS, font_size=18, color=SOFT),
                        Text("SymPy", font=SERIF, weight=BOLD, font_size=64, color="#245a8e"),
-                       Text("checks every step to step", font=SANS, font_size=22, color=SOFT)).arrange(DOWN, buff=0.2).move_to(eng)
+                       Text("checks each step against\nthe one before", font=SANS, font_size=22, color=SOFT, line_spacing=0.9)).arrange(DOWN, buff=0.2).move_to(eng)
         arrow = Arrow([-3.3, 0.55, 0], eng.get_left(), color=INK, buff=0.03, stroke_width=5)
         arrow2 = Arrow(eng.get_right(), [2.3, 0.55, 0], color=INK, buff=0.05, stroke_width=5)
         # results column
@@ -39,12 +42,12 @@ class HowItWorks(Timed, MovingCameraScene):
         bad = VGroup(Circle(radius=0.3, color=RED, fill_color="#fdecea", fill_opacity=1, stroke_width=4),
                      Text("✗", font=SANS, weight=BOLD, font_size=34, color=RED)).move_to([res_x, -0.1, 0])
         bad_t = Text("first break: line 2", font=SANS, font_size=23, color=RED).next_to(bad, RIGHT, buff=0.2)
-        hint = RoundedRectangle(corner_radius=0.18, width=3.6, height=1.4, fill_color="#fdecea", fill_opacity=1, stroke_color=RED, stroke_width=3).move_to([4.5, -1.6, 0])
-        hint_t = VGroup(Text("Hint (a question)", font=SANS, weight=BOLD, font_size=22, color=RED),
-                        Text("What happens to the\ninside of the sine?", font=SANS, font_size=21, color=INK, line_spacing=0.9)).arrange(DOWN, buff=0.12, aligned_edge=LEFT).move_to(hint).align_to(hint, LEFT).shift(0.25 * RIGHT)
+        hint = RoundedRectangle(corner_radius=0.18, width=3.8, height=1.75, fill_color="#fdecea", fill_opacity=1, stroke_color=RED, stroke_width=3).move_to([4.25, -1.75, 0])
+        hint_t = VGroup(Text("Hint 1 of 3", font=SANS, weight=BOLD, font_size=22, color=RED),
+                        Text("The outer function is\ndifferentiated, but something\nis still missing from this line.", font=SANS, font_size=19, color=INK, line_spacing=0.9)).arrange(DOWN, buff=0.12, aligned_edge=LEFT).move_to(hint).align_to(hint, LEFT).shift(0.25 * RIGHT)
         chips = VGroup(*[RoundedRectangle(corner_radius=0.2, width=w, height=0.5, fill_color="#fff", fill_opacity=1, stroke_color=EDGE, stroke_width=2) for w in (3.2, 2.0, 1.7)])
         chip_t = [Text(t, font=SANS, font_size=21, color=INK) for t in ("runs in your browser", "no account", "no key")]
-        chips.arrange(RIGHT, buff=0.3).move_to([-0.6, -2.85, 0])
+        chips.arrange(RIGHT, buff=0.3).move_to([-2.2, -2.7, 0])
         for c, t in zip(chips, chip_t):
             t.move_to(c)
 

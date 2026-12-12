@@ -9,7 +9,7 @@ Order of work: per-scene video segments (screencast frames -> constant 30 fps, o
 narration track placed at the segment starts and loudness-normalized (two-pass loudnorm, -16 LUFS),
 burned-in captions (ASS) generated from the narration, final H.264 + AAC encode.
 """
-import json, subprocess, sys, textwrap
+import json, os, subprocess, sys, textwrap
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +23,7 @@ FPS = 30
 W, H = 1920, 1080
 PAPER_HEX = "0xf4eedf"
 FADE = 0.3
+OUT_NAME = os.environ.get("OUT_NAME", "misstep-demo")   # e.g. OUT_NAME=misstep-demo-v2 keeps the previous cut untouched
 # JPEG screencast frames are full-range BT.601; everything in the output is limited-range BT.709 (mixing ranges in one
 # concat makes some scenes look washed out or dark).
 TO_TV_FROM_JPEG = "scale=in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709:flags=lanczos,format=yuv420p"
@@ -187,7 +188,7 @@ def main():
             events.append((c0, c0 + d - 0.05, c))
             c0 += d
     srt = "".join(f"{i+1}\n{fmt_srt(a)} --> {fmt_srt(b)}\n" + "\n".join(c) + "\n\n" for i, (a, b, c) in enumerate(events))
-    (BUILD / "misstep-demo.srt").write_text(srt)
+    (BUILD / f"{OUT_NAME}.srt").write_text(srt)
     ass = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -207,7 +208,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
     # ---- final encode
     lst = SEG / "all.txt"
     lst.write_text("".join(f"file '{s['path']}'\n" for s in segs))
-    final = BUILD / "misstep-demo.mp4"
+    final = BUILD / f"{OUT_NAME}.mp4"
     run(["ffmpeg", "-y", "-v", "error", "-threads", "2", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(norm),
          "-vf", f"ass={BUILD / 'captions.ass'}", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", "-preset", "medium",
          "-pix_fmt", "yuv420p", *TAGS, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(final)])

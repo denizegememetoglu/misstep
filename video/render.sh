@@ -5,6 +5,7 @@
 #   BASE=http://localhost:5173/ video/render.sh        (record any running dev server instead)
 #   BASE=https://denizegememetoglu.github.io/misstep/ video/render.sh   (record the deployed app instead)
 #   SKIP_RECORD=1 video/render.sh                      (re-assemble from the last recording)
+#   SKIP_NARRATE=1 OUT_NAME=misstep-demo-v2 SKIP_RECORD=1 video/render.sh   (re-render Manim + re-assemble into a new file)
 #   SPEED=1.05 video/render.sh                         (TTS speed, default 1.0)
 #
 # Steps: narrate (cached per text) -> manim segments (cached per source+narration) -> record app and slides -> assemble.
@@ -19,7 +20,7 @@ mkdir -p "$V/build/manim" /var/tmp/misstep-video
 cd "$V"
 
 echo "== 1/4 narration"
-"${PY[@]}" narrate.py --speed "${SPEED:-1.0}"
+if [ -z "${SKIP_NARRATE:-}" ]; then "${PY[@]}" narrate.py --speed "${SPEED:-1.0}"; else echo "skipped (SKIP_NARRATE)"; fi
 
 echo "== 2/4 manim segments"
 "${PY[@]}" - <<'PYEOF' > /var/tmp/misstep-video/manim-jobs.txt
@@ -29,7 +30,7 @@ for s in json.load(open("shots.json"))["scenes"]:
         print(s["id"], s["manim"], s["manim_file"])
 PYEOF
 while read -r sid cls file; do
-  key=$( (cat manim/*.py; "${PY[@]}" -c "import json;print(json.load(open('build/narration.json'))['$sid'], json.load(open('build/durations.json'))['$sid'])") | sha1sum | cut -c1-16)
+  key=$( (cat manim/mcommon.py "manim/$file"; "${PY[@]}" -c "import json;print(json.load(open('build/narration.json'))['$sid'], json.load(open('build/durations.json'))['$sid'])") | sha1sum | cut -c1-16)
   if [ -f "build/manim/$cls.mp4" ] && [ "$(cat "build/manim/$cls.key" 2>/dev/null)" = "$key" ]; then
     echo "cached $cls"; continue
   fi
@@ -69,4 +70,4 @@ fi
 
 echo "== 4/4 assemble"
 "${PY[@]}" assemble.py
-ls -la build/misstep-demo.mp4 build/misstep-demo.srt
+ls -la build/${OUT_NAME:-misstep-demo}.mp4 build/${OUT_NAME:-misstep-demo}.srt
