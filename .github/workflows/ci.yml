@@ -27,8 +27,17 @@ jobs:
       - run: pip install sympy==1.14.0 pytest
       - run: python -m pytest -q
         working-directory: engine
-      - name: Validate problem bank and demo cases
-        run: python eval/validate_bank.py
+
+  data:
+    name: Problem bank and demo cases (SymPy validation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install sympy==1.14.0 numpy
+      - run: python eval/validate_bank.py
 
   web:
     name: Web build and unit tests
