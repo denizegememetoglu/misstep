@@ -4,7 +4,7 @@
 
 ## Tagline (max 200 characters)
 
-Misstep checks your step-by-step math with SymPy in the browser, finds the first wrong line, names the likely mistake and asks a Socratic question. It never shows the answer.
+Misstep checks your step-by-step math with SymPy in the browser, finds the first wrong line, names the likely mistake and asks a Socratic question instead of showing the answer.
 
 ## Elevator pitch
 
@@ -20,33 +20,40 @@ You pick a problem, such as "Differentiate f(x) = sin(3x^2)", and type your solu
 
 ### Follow the demo
 
-1. Open https://denizegememetoglu.github.io/misstep/ and wait for the engine to load (a few seconds the first time).
-2. Pick the topic "Derivatives" and the problem "Differentiate f(x) = sin(3x^2)".
-3. Type `d/dx(sin(3x^2))` as line 1 and `cos(3x^2)` as line 2 (the factor from the inner function is missing), then press "Check my work".
-4. Line 2 is marked with the red pen and the label "Missing chain rule", with a question about the inner function.
-5. Press "Show another hint" twice to see the level 2 and level 3 hints.
-6. Fix the line, check again and watch every line turn green.
-7. Switch to "Equations", pick "Solve x^2 = 5x" and write `x = 5` after dividing both sides by x. Misstep reports "Lost a solution".
-8. Open "Custom problem" to try your own.
+1. Open https://denizegememetoglu.github.io/misstep/. The math engine loads in the background, 10 to 20 seconds on the first visit; you can type while it loads.
+2. The default problem is "Differentiate f(x) = sin(3x^2)". Under it, press the classic mistake "Forgot the inner derivative", or type `cos(3x^2) * d/dx(3x^2)` as line 1 and `cos(3x^2)` as line 2 yourself.
+3. Press "Check my work" (or Ctrl+Enter). Line 2 is circled with the red pen and labelled "Missing chain rule", with a question about the inner function.
+4. Press "Show another hint" twice to see the level 2 and level 3 hints.
+5. Change line 2 to `6x cos(3x^2)` and check again: "Every line holds up."
+6. Press "Change problem", open "Classic mistakes" and pick "Divided both sides by x" (x^2 = 5x, then x = 5). Misstep reports "Lost a solution".
+7. "Change problem" also has the full problem bank and "Write your own" for any expression or equation.
 
 ## How I built it
 
 - **Engine:** pure Python with SymPy (`engine/misstep_engine`). It parses plain-text math, tests each line for equivalence with its predecessor using random sample points first and symbolic confirmation second, finds the first break, ranks likely mistakes from a list of 17 types and generates hints.
 - **In the browser:** Pyodide runs the engine inside a Web Worker, so there is no server. The React and TypeScript front end sends lines to the worker and draws the result.
-- **Spoiler guard:** every hint is checked by SymPy against the correct answer and the corrected line before it is shown. If a hint would give it away, it is replaced by a safer one.
+- **Spoiler guard:** every hint, and every reply from the optional chat tutor, is checked before it is shown. The guard pulls every expression out of the text (plain text, LaTeX, Unicode, Markdown), and SymPy tests whether any of them states the final answer. If one does, the text is replaced by a safer hint. Hints and explanations are also written so they never print the corrected line.
 - **Optional AI layer:** with your own API key, "Talk it through" gives a conversational hint and "Scan handwritten work" transcribes a photo. Both go through the same spoiler guard. Without a key everything else works.
 
 ## What I tested
 
-- Engine unit tests (`cd engine && .venv/bin/python -m pytest -q`): {{N_ENGINE_TESTS}} tests passing.
-- A seeded-error benchmark: I inject a known mistake of each type into verified solutions and check what Misstep reports. Results from `eval/results/summary.json`: first-wrong-line localization {{LOCALIZATION_ACC}}, mistake diagnosis {{DIAGNOSIS_ACC}}, false alarms on correct solutions {{FALSE_ALARM_RATE}}, hints that leaked the answer {{SPOILER_RATE}}, median check time {{LATENCY_MEDIAN}} ms.
-- End-to-end browser tests of the demo path above: {{E2E_NOTES}}.
+- **Engine unit tests:** 691 passing (`cd engine && python -m pytest -q`), including 30 regression tests for the spoiler guard.
+- **Three evaluation sets** (`eval/`):
+  - Synthetic: 654 attempts made by injecting one known mistake of each type into the 49 verified reference solutions, plus correct and unfinished ones.
+  - Hand-written: 273 attempts in the notation students actually type (`6xcos(3x^2)`, `sinx`, `y' = ...`). I used this set to improve the engine.
+  - Held-out: 379 fresh attempts, 228 of them on 56 problems the engine had never seen, written by an author who could not see the engine code and run once at the end.
+- **Results:** the first wrong line was found in 100% of wrong attempts on all three sets. A checker that only looks at the final answer gets 80% on the synthetic set, and only because many mistakes sit on the last line. The mistake type was named correctly in 92.6% (synthetic), 79.2% (hand-written) and 70.4% (held-out) of cases; always guessing the most common type would score 14% to 23%. There were 0 false alarms on 250 correct solutions, and 0 of 2,771 generated hints leaked the answer. Median check time: 34 ms natively; in the browser, 32 ms of engine time (95th percentile 86 ms) and about 0.1 s from click to verdict.
+- **Spoiler guard red-team** (`eval/guard`): 498 template replies that state the answer in 11 formats, and 196 replies written blind by a separate model. Numbers below.
+- **End-to-end browser tests** of the demo path: 20 Playwright tests in Chromium and the same suite in Firefox (18 run there, 2 need Chromium-only clipboard permissions), covering checking, the red pen, share links, the problem sheet, the math keys, the mistake journal, phone sizing and axe accessibility checks in both themes. All pass.
+
+All three sets were written with AI help to imitate student work, with every label verified by SymPy. They were not collected from students, so they measure what the engine recognises, not what students learn.
 
 ## How testing changed the build
 
-{{ITERATION_NOTES}}
-
-Example to fill in from the real log: the benchmark showed which mistake types were being confused with each other, and I changed the diagnosis ranking and added hint wording for those cases; the before and after numbers are in the eval folder.
+1. **Real notation broke the parser.** The first hand-written attempts (`6xcos(3x^2)`, `sinx`, `f'(x) = ...`) raised false alarms on correct lines, because a run of letters like `xcos` was read as x·c·o·s. I rewrote the tokenizer to find function names inside letter runs and to accept line prefixes such as `f'(x) =`. Since then there have been no false alarms on correct hand-written or held-out solutions.
+2. **The held-out set showed diagnosis was weaker than the synthetic number suggested.** On the 379 fresh attempts the first wrong line was always found, but the mistake was named correctly only 65.8% of the time. I added a single-edit search (does one changed number, sign or dropped term explain the line?), FOIL and exponent-rule patterns, and one-sided equation slips. Diagnosis rose from 70.9% to 92.6% on the synthetic set and from 76.8% to 79.2% on the hand-written set; on the held-out set, measured once after the change, it went from 65.8% to 70.4%. Most of the synthetic gain is fitted to how that generator makes mistakes, which is why I quote the held-out number.
+3. **A red-team found real leaks in the spoiler guard.** Of 498 replies that state the answer in 11 formats, the first guard blocked 324: it could not read LaTeX in `\(...\)` or `\[...\]`, Unicode such as `x²`, or "the answer is 5". After the fix it blocks all 498. A separate model, which never saw the guard code, then wrote leaky and safe replies. On the second of those blind sets the guard blocked 92 of 98 leaks on the first run, with 1 false block among 98 safe replies; after fixing the gaps it exposed, 96 of 98 with none.
+4. **The first interface looked generic.** I rebuilt it from a written design brief (`docs/DESIGN.md`): a red pen and margin notes taken from paper marking, a three-step hint ladder with visible progress, a math-key bar for phones, keyboard shortcuts and dark mode, then tested it in Chromium and Firefox with automated accessibility checks.
 
 ## Challenges I ran into
 

@@ -1,6 +1,6 @@
 # Misstep
 
-Paste your step-by-step math solution and Misstep finds the first wrong line, names the likely mistake and asks a question that points at it. It never shows the answer.
+Paste your step-by-step math solution and Misstep finds the first wrong line, names the likely mistake and asks a question that points at it instead of showing the answer.
 
 ![Misstep checking a chain-rule solution](docs/assets/screenshot.png)
 
@@ -24,7 +24,7 @@ You pick a problem (or type your own) and write your solution one step per line.
 
 - The engine is plain Python with SymPy (`engine/misstep_engine`). It runs in the browser through Pyodide, inside a Web Worker so the page stays responsive.
 - Equivalence checks use random sample points first and symbolic confirmation second, so a check stays inside the time budget (target 1.5 s per check on bank problems).
-- Every hint, and every optional LLM reply, goes through a spoiler guard that rejects text containing the corrected line or the final answer in any equivalent form.
+- Every hint, and every optional LLM reply, goes through a spoiler guard that rejects text stating the final answer, including LaTeX, Unicode, Markdown and rearranged forms (red-team numbers below). Hints are also written so they never print the corrected line.
 - The optional AI layer ("Talk it through" and "Scan handwritten work") uses your own API key. The LLM never decides whether a line is right. It only talks, and the guard checks what it says.
 
 ## What it catches
@@ -41,23 +41,42 @@ The full list of 17 types is in [docs/CONTRACT.md](docs/CONTRACT.md).
 
 ## Evaluation
 
-I did not want to claim it works from a handful of demos, so there is a seeded-error benchmark. It takes the verified reference solutions in `data/problems.json`, injects one known mistake of each type into a step, and checks what Misstep reports. A second set of untouched correct solutions measures false alarms.
+I did not want to claim it works from a handful of demos, so there are three test sets and a red-team of the spoiler guard. Everything is reproducible from `eval/`.
 
-Numbers below come from `eval/results/summary.json` (run `eval/.venv/bin/python eval/run_eval.py`).
+| Set | Attempts | What it is |
+| --- | --- | --- |
+| Synthetic | 654 (564 wrong, 49 correct, 41 unfinished) | one known mistake of each type injected into the 49 verified reference solutions in `data/problems.json` |
+| Hand-written | 273 (168 wrong, 78 correct, 27 unfinished) | attempts in the notation students actually type (`6xcos(3x^2)`, `sinx`, `y' = ...`); used while improving the engine |
+| Held-out | 379 (199 wrong, 123 correct, 57 unfinished) | written by an author who could not see the engine code, 228 attempts on 56 problems the engine never saw; labels verified with SymPy; run once at the end |
 
-| Metric | Result |
-| --- | --- |
-| Seeded wrong solutions | {{N_WRONG}} |
-| Correct solutions (false-alarm set) | {{N_CORRECT}} |
-| First-wrong-line localization accuracy | {{LOCALIZATION_ACC}} |
-| Mistake-type diagnosis accuracy | {{DIAGNOSIS_ACC}} |
-| False alarms on correct solutions | {{FALSE_ALARM_RATE}} |
-| Hints containing the answer (spoiler rate) | {{SPOILER_RATE}} |
-| Median / p95 check latency in Pyodide | {{LATENCY_MEDIAN}} / {{LATENCY_P95}} |
+| Metric | Synthetic | Hand-written | Held-out |
+| --- | --- | --- | --- |
+| First wrong line found | 100% | 100% | 100% |
+| Mistake type named correctly | 92.6% | 79.2% | 70.4% (82.9% counting labelled alternatives) |
+| False alarms on correct solutions | 0 of 49 | 0 of 78 | 0 of 123 |
+| Unfinished work recognised | 100% | 96.3% | 96.5% |
+| Hints that state the answer | 0 of 1,733 | 0 of 530 | 0 of 508 |
+| Check time, median / p95 (native CPython) | 34 / 100 ms | 16 / 45 ms | 27 / 85 ms |
 
-Charts: `eval/results/` ({{CHART_LOCALIZATION}}, {{CHART_CONFUSION}}).
+In the browser (Pyodide), once the engine has loaded, a check takes a median of 32 ms of engine time (95th percentile 86 ms, 12 checks of the demo attempts) and the verdict appears about 0.1 s after the click; the very first check after loading can take up to about a second while SymPy warms up. The first visit takes 17 to 20 seconds on a 2019 laptop (Core i5-8265U) until the first verdict, mostly downloading and starting Python and SymPy; you can type while it loads. Measured with `web/scripts/perf.mjs` against a local copy of the built site, served under `/misstep/` like GitHub Pages.
 
-The benchmark is synthetic. The errors are injected by rules I wrote, so it tests whether the engine recognizes the patterns I thought of, not whether it recognizes every mistake real students make. A classroom pilot is the next step and the plan is in `docs/writeups/constructed.md`.
+Baselines: a checker that only looks at the final answer finds the first wrong line in 80.0% of synthetic and 76.8% of hand-written wrong attempts (only when the mistake is on the last line) and cannot name a mistake; always guessing the most common mistake type scores 14.4% and 23.2%.
+
+Why localization is 100%: every line is checked for equivalence with the line before it by a computer algebra system, so finding the first line that does not follow is close to exact by construction. The hard parts are naming the mistake, where the held-out set shows real room to improve, and never raising a false alarm on correct work.
+
+Spoiler guard (`eval/guard`): of 498 template replies that state the answer in 11 formats (plain text, three LaTeX delimiters, Unicode, Markdown, rearranged and prefixed forms), the first version of the guard blocked 324; it now blocks all 498. A separate model that never saw the guard code wrote two blind sets of 98 leaky and 98 safe replies. On the second set the guard blocked 92 leaks on the first run, with 1 false block; after fixing the gaps it exposed, 96 of 98 with none. Details in [eval/guard/README.md](eval/guard/README.md).
+
+Charts: [eval/results/localization.png](eval/results/localization.png), [eval/results/per_type.png](eval/results/per_type.png), [eval/results/confusion.png](eval/results/confusion.png), [eval/guard/results/guard.png](eval/guard/results/guard.png). Full reports: `eval/results/report.md`, `eval/heldout/results/report.md`, `eval/guard/results/report.md`.
+
+Limits: all three sets were written with AI help to imitate student work rather than collected from students, and a mistake label is a judgement about what the student probably did. The sets show what the engine recognises, not whether students learn more. A classroom pilot is the next step; the plan is in `docs/writeups/constructed.md`.
+
+Reproduce:
+
+```bash
+eval/.venv/bin/python eval/run_eval.py            # synthetic + hand-written -> eval/results/
+eval/.venv/bin/python eval/heldout/run_heldout.py # held-out -> eval/heldout/results/
+eval/.venv/bin/python eval/guard/run_guard.py     # spoiler guard red-team -> eval/guard/results/
+```
 
 ## Privacy
 
@@ -65,14 +84,16 @@ The core needs no account, no API key and no network after the page and Pyodide 
 
 ## Accessibility
 
-The red pen is never the only signal: each result also has a text label ("Line 2: Missing chain rule"). Controls are labeled for keyboard and screen-reader use and the layout is meant to work on a phone. {{A11Y_NOTES}} I have not had a formal accessibility audit.
+The red pen is never the only signal: each result also has a text label ("Line 2: Missing chain rule"). Controls are labeled for keyboard and screen-reader use and the layout is meant to work on a phone. Automated axe-core checks (Playwright) report zero violations in the light and dark themes on the main page, the problem sheet and the mistake journal. I have not had a formal accessibility audit.
 
 ## Run it locally
 
-Engine tests:
+Engine tests (Python 3.11+):
 
 ```bash
-cd engine && .venv/bin/python -m pytest -q
+cd engine
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest -q
 ```
 
 Web app (Node 20+):
@@ -81,9 +102,10 @@ Web app (Node 20+):
 cd web && npm i && npm run dev
 ```
 
-Evaluation:
+Evaluation (from the repository root):
 
 ```bash
+python -m venv eval/.venv && eval/.venv/bin/pip install -r eval/requirements.txt
 eval/.venv/bin/python eval/run_eval.py
 ```
 

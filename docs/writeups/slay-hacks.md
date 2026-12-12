@@ -4,11 +4,11 @@
 
 ## Tagline (max 200 characters)
 
-A math tutor that checks your steps with SymPy in the browser, finds the first wrong line and asks a hint question. An optional LLM chats, but a symbolic guard blocks any answer leak.
+A math tutor that checks your steps with SymPy in the browser, finds the first wrong line and asks a hint question. An optional LLM chats, and a symbolic guard screens its replies for the answer.
 
 ## Elevator pitch
 
-Chatbots grade math homework with confidence and are often wrong, or they just give the answer. Misstep uses a symbolic engine (SymPy in the browser) to decide which line is the first wrong one, names the likely mistake and gives a three-level Socratic hint. An optional LLM, with your own key, handles conversation and handwriting transcription, and every word it says is checked by the engine so it cannot reveal the solution.
+Chatbots grade math homework with confidence and are often wrong, or they just give the answer. Misstep uses a symbolic engine (SymPy in the browser) to decide which line is the first wrong one, names the likely mistake and gives a three-level Socratic hint. An optional LLM, with your own key, handles conversation and handwriting transcription, and every reply is checked by the engine and held back if it states the final answer.
 
 ## Problem and solution
 
@@ -24,12 +24,12 @@ This is a neuro-symbolic design where the symbolic part makes every decision abo
 
 - **Symbolic core (no model):** SymPy 1.14 running in Pyodide inside a Web Worker. It parses the lines, tests equivalence between consecutive lines (random sample points, then symbolic confirmation), locates the first break and ranks likely mistakes by comparing the wrong line with what the rule would have produced. This is a deterministic algorithm and the verdict is reproducible.
 - **LLM layer (optional, bring your own key):** two features. "Talk it through" is a conversational tutor that sees the problem, the first wrong line and the diagnosis, not the answer. "Scan handwritten work" sends a photo to a vision model and returns lines the student can edit before checking.
-- **Spoiler guard:** every LLM reply and every canned hint is passed to SymPy. It extracts mathematical expressions from the text and tests whether any of them is equivalent to the final answer or the corrected line. If so, the reply is discarded and replaced with a safe hint. This is how I get the benefit of a language model without trusting it with the answer.
+- **Spoiler guard:** every LLM reply and every canned hint is passed to SymPy. It extracts mathematical expressions from the text (plain text, LaTeX, Unicode, Markdown) and tests whether any of them states the final answer in any equivalent form: for an equation the full solution set, for an integral any antiderivative. If so, the reply is discarded and replaced with a safe hint. This is how I get the benefit of a language model without trusting it with the answer.
 - **Frameworks:** Python, SymPy, Pyodide, React, TypeScript, Vite, KaTeX.
 
 ## What it does and the working demo
 
-Live demo: https://denizegememetoglu.github.io/misstep/ (no sign-up). Pick "Derivatives", then "Differentiate f(x) = sin(3x^2)". Type `d/dx(sin(3x^2))` and `cos(3x^2)` on two lines and press "Check my work". Line 2 is circled in red as "Missing chain rule". "Show another hint" reveals levels 2 and 3. For the second example, pick "Solve x^2 = 5x" under "Equations" and write `x = 5`: Misstep reports "Lost a solution".
+Live demo: https://denizegememetoglu.github.io/misstep/ (no sign-up). The default problem is "Differentiate f(x) = sin(3x^2)". Press the classic mistake "Forgot the inner derivative" under it (or type `cos(3x^2) * d/dx(3x^2)` and `cos(3x^2)` on two lines) and press "Check my work". Line 2 is circled in red as "Missing chain rule". "Show another hint" reveals levels 2 and 3. For the second example, press "Change problem", open "Classic mistakes" and pick "Divided both sides by x" (x^2 = 5x, then x = 5): Misstep reports "Lost a solution".
 
 Screenshots are in `docs/assets/` and the 2-3 minute video is at {{VIDEO_URL}}.
 
@@ -39,7 +39,9 @@ I started with the contract: the engine's JSON interface, the error taxonomy and
 
 ## Evaluation
 
-A seeded-error benchmark injects one known mistake of each type into verified solutions. From `eval/results/summary.json`: first-wrong-line localization {{LOCALIZATION_ACC}}, mistake diagnosis {{DIAGNOSIS_ACC}}, false alarms on correct solutions {{FALSE_ALARM_RATE}}, spoiler rate {{SPOILER_RATE}}, median check time {{LATENCY_MEDIAN}} ms. I also ran the guard against deliberately leaky LLM replies: {{GUARD_TEST_NOTES}}.
+Three test sets in `eval/`: 654 synthetic attempts with one injected mistake each, 273 hand-written attempts in the notation students actually type (`6xcos(3x^2)`, `sinx`, `y' = ...`), and 379 held-out attempts, 228 of them on 56 problems the engine had never seen, run once after all tuning. The first wrong line is found in 100% of wrong attempts on all three sets. The mistake type is named correctly in 92.6% (synthetic), 79.2% (hand-written) and 70.4% (held-out) of cases; the held-out number is the honest one. There are 0 false alarms on 250 correct solutions, and 0 of 2,771 generated hints leak the answer. A check takes a median of 34 ms natively; in the browser the engine takes a median of 32 ms per check (95th percentile 86 ms) and the verdict appears about 0.1 s after the click. All three sets were written with AI help to imitate student work (labels verified with SymPy), not collected from real students, so they show what the engine recognises, not what students learn.
+
+I also red-teamed the guard (`eval/guard`). 498 template replies that state the answer in 11 formats are all blocked; the first version of the guard caught only 324 of them, because it did not read LaTeX in `\(...\)` or `\[...\]`, Unicode such as `x²`, or "the answer is 5". Then a separate model that never saw the guard code wrote 98 leaky and 98 safe replies. On that blind set the guard blocked 92 leaks on the first run, with 1 false block; after I fixed the gaps it exposed, 96 of 98 with none.
 
 ## Challenges I ran into
 

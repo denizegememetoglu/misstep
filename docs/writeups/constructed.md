@@ -4,11 +4,11 @@
 
 ## Tagline (max 200 characters)
 
-Misstep finds the first wrong line in a student's step-by-step math, names the likely mistake and asks a Socratic question. SymPy in the browser decides; it never reveals the answer.
+Misstep finds the first wrong line in a student's step-by-step math, names the likely mistake and asks a Socratic question. SymPy in the browser decides, and the hint holds back the answer.
 
 ## Elevator pitch
 
-Students who get a math problem wrong need to find where their reasoning broke, and the tools they reach for either give the answer or grade unreliably. Misstep checks each step with a computer algebra system, marks the first wrong line, names the likely mistake and gives a three-level hint that never contains the answer. It runs in the browser with no account, so a class can use it without any setup.
+Students who get a math problem wrong need to find where their reasoning broke, and the tools they reach for either give the answer or grade unreliably. Misstep checks each step with a computer algebra system, marks the first wrong line, names the likely mistake and gives a three-level hint that is written and checked to hold back the answer. It runs in the browser with no account, so a class can use it without any setup.
 
 ## The educational problem
 
@@ -35,17 +35,25 @@ The student chooses a problem or enters their own, writes the solution one step 
 
 ## Evaluation method
 
-I evaluate the tool on four questions, each with a measurement.
+I evaluate the tool on five questions, each with a measurement, on three test sets in `eval/`:
 
-| Question | Measure | Result |
-| --- | --- | --- |
-| Does it point at the right line? | first-wrong-line localization accuracy on a seeded-error benchmark | {{LOCALIZATION_ACC}} |
-| Does it name the right mistake? | diagnosis accuracy, with a confusion matrix by type | {{DIAGNOSIS_ACC}} |
-| Does it leave correct work alone? | false-alarm rate on correct solutions | {{FALSE_ALARM_RATE}} |
-| Does it avoid giving the answer? | spoiler rate of hints and of LLM replies through the guard | {{SPOILER_RATE}} |
-| Is it fast enough to use? | median and p95 check time in Pyodide | {{LATENCY_MEDIAN}} / {{LATENCY_P95}} ms |
+- **Synthetic** (654 attempts): one known mistake of each type injected into the 49 verified reference solutions, plus correct and unfinished solutions.
+- **Hand-written** (273 attempts): solutions in the notation students really type (`6xcos(3x^2)`, `sinx`, `y' = ...`), used while improving the engine.
+- **Held-out** (379 attempts, 228 of them on 56 new problems): written by an author who could not see the engine code, labels verified with SymPy, run once at the end.
 
-The benchmark takes {{N_PROBLEMS}} verified reference solutions, injects one mistake of each applicable type into a step, and records what Misstep reports. The injected errors come from rules I wrote, so the benchmark tests pattern recognition and not real student behavior. I treat the numbers as an upper bound on real-world accuracy and say so. Charts are in `eval/results/`.
+| Question | Measure | Synthetic | Hand-written | Held-out |
+| --- | --- | --- | --- | --- |
+| Does it point at the right line? | first wrong line found, share of wrong attempts | 100% | 100% | 100% |
+| Does it name the right mistake? | mistake type matches the label | 92.6% | 79.2% | 70.4% |
+| Does it leave correct work alone? | false alarms on correct solutions | 0 of 49 | 0 of 78 | 0 of 123 |
+| Does it avoid giving the answer? | generated hints that state the answer | 0 of 1,733 | 0 of 530 | 0 of 508 |
+| Is it fast enough to use? | median / 95th percentile check time | 34 / 100 ms natively; 32 / 86 ms in the browser, about 0.1 s from click to verdict | | |
+
+For comparison, a checker that only looks at the final answer finds the first wrong line in 80% of synthetic wrong attempts, only because many mistakes sit on the last line, and cannot name the mistake at all; always guessing the most common mistake type scores 14% to 23%.
+
+The optional AI chat has its own test (`eval/guard`). 498 template replies that state the answer in 11 formats are all blocked; the first version of the guard blocked 324. A separate model that never saw the guard code then wrote replies blind: on the second blind set the guard blocked 92 of 98 leaks on the first run, with 1 false block among 98 safe replies, and 96 of 98 with none after I fixed the gaps it exposed.
+
+What the numbers do not show: all three sets were written with AI help to imitate student work rather than collected from students, and the mistake labels are a human judgement about what the student probably did. The held-out diagnosis figure (70.4%) is the one I would quote. None of this measures learning; that is what the pilot below is for.
 
 ## Plan: small classroom pilot
 
