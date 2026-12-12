@@ -20,6 +20,7 @@ test("checks a solution end to end", async ({ page }) => {
   await expect(page.getByTestId("engine-info")).toBeVisible();
 
   // Pick the first bank/fallback problem that is a derivative if available, else the first one.
+  await page.getByRole("button", { name: "Change problem" }).click();
   const first = page.locator('[data-testid^="problem-"]').first();
   await first.click();
   await expect(page.getByTestId("prompt-text")).not.toBeEmpty();
@@ -44,7 +45,8 @@ test("checks a solution end to end", async ({ page }) => {
   await expect(page.getByTestId("line-row")).toHaveCount(3);
   await expect(page.locator('[data-testid="line-row"]:not([data-line-kind="idle"])')).toHaveCount(3);
   // a diagnosis, hint, success, nudge or unparseable card must be present
-  await expect(results.locator('[data-testid="diagnosis-card"], [data-testid="hint-card"], [data-testid="success-card"], [data-testid="incomplete-card"], [data-testid="unparseable-card"]').first()).toBeVisible();
+  // the red-pen note sits under the wrong line, the other verdicts live in the results section
+  await expect(page.locator('[data-testid="diagnosis-card"], [data-testid="success-card"], [data-testid="incomplete-card"], [data-testid="unparseable-card"]').first()).toBeVisible();
   await expect(page.getByTestId("elapsed")).toContainText("ms");
   await expect(page.getByTestId("live-region")).not.toBeEmpty();
 

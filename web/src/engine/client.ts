@@ -26,7 +26,9 @@ interface Pending {
 }
 
 export class EngineClient {
-  private worker: Worker;
+  private worker!: Worker;
+  private failed = false;
+  private watchdog: ReturnType<typeof setTimeout> | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private listeners = new Set<Listener>();
@@ -35,7 +37,14 @@ export class EngineClient {
   private readyPromise: Promise<void>;
   progress: EngineProgress = { stage: "runtime", text: "Starting", pct: 0 };
 
-  constructor(private timeoutMs = 60_000) {
+  constructor(private timeoutMs = 60_000, private loadTimeoutMs = 150_000) {
+    this.readyPromise = Promise.resolve();
+    this.boot();
+  }
+
+  /** (Re)create the worker and start loading Pyodide. */
+  private boot() {
+    this.failed = false;
     this.readyPromise = new Promise<void>((res, rej) => {
       this.readyResolve = res;
       this.readyReject = rej;
@@ -45,6 +54,15 @@ export class EngineClient {
     this.worker.onmessage = (ev: MessageEvent<WorkerResponse>) => this.onMessage(ev.data);
     this.worker.onerror = (ev) => this.fail(ev.message || "Worker crashed");
     this.worker.postMessage({ type: "init", base: import.meta.env.BASE_URL });
+    this.watchdog = setTimeout(() => this.fail("It is taking too long. Check your connection."), this.loadTimeoutMs);
+    this.emit({ stage: "runtime", text: "Starting", pct: 0 });
+  }
+
+  /** Try loading again after a failure (offline, CDN blocked) without reloading the page. */
+  retry() {
+    if (!this.failed) return;
+    this.worker.terminate();
+    this.boot();
   }
 
   ready(): Promise<void> {
@@ -65,6 +83,9 @@ export class EngineClient {
   }
 
   private fail(msg: string) {
+    if (this.watchdog) clearTimeout(this.watchdog);
+    if (this.failed) return;
+    this.failed = true;
     this.emit({ stage: "error", text: `Could not load the math engine: ${msg}`, pct: 0 });
     this.readyReject(new Error(msg));
     this.pending.forEach((p) => {
@@ -78,7 +99,10 @@ export class EngineClient {
     if ("type" in m) {
       if (m.type === "progress") {
         this.emit({ stage: m.stage, text: m.text, pct: m.pct });
-        if (m.stage === "ready") this.readyResolve();
+        if (m.stage === "ready") {
+          if (this.watchdog) clearTimeout(this.watchdog);
+          this.readyResolve();
+        }
       } else {
         this.fail(m.error);
       }

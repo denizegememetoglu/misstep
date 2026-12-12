@@ -197,4 +197,14 @@ Key: `misstep.journal.v1` in localStorage, never leaves the device, one button t
 
 ## 9. Outcome
 
-Filled in at the end of the work (see the final report and `web/test-results/design/`).
+- Before/after screenshots (desktop and phone, light and dark; idle, red-pen with hint 2 of 3, all correct) are in
+  `web/test-results/design/` (`before-*`, `after-*`), made with `web/scripts/design-shots.mjs`. The red-pen and
+  all-correct states use a deterministic fake verdict so the shots do not depend on the engine.
+- A fresh-eyes critic pass on the first "after" set found: a parse warning clashing with the diagnosis (fixture artifact,
+  fixed in the script), a hint button that read as disabled (now ink border, cooldown bar kept), a key bar with no scroll
+  cue and no grouping (edge fade, gaps between operators, functions and calculus), a tall first phone screen (math slot
+  shorter, chips collapsed). Still open: a ghost example line in the empty first row, marking the corrected line as
+  "fixed" after a repair, and a sharper use of the ruled-paper idea.
+- Tests: `npm test` 34 passed, `npm run e2e` Chromium and Firefox green, axe zero violations in light and dark
+  (main page, problem sheet, journal dialog).
+- Size: first-paint JS 291 kB (90 kB gzip), KaTeX stays lazy, fonts 172 kB.

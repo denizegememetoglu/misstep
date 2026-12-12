@@ -34,6 +34,7 @@ test("first wrong line gets the red-pen treatment, later lines are greyed, hints
   });
   await page.goto("/");
   await expect(page.getByTestId("check-button")).toHaveText("Check my work", { timeout: 150_000 });
+  await page.getByRole("button", { name: "Change problem" }).click();
   await page.locator('[data-testid^="problem-"]').first().click();
 
   const lines = ["sin(3x^2)", "cos(3x^2) wrong", "6x cos(3x^2)"];

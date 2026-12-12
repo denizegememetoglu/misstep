@@ -1,7 +1,7 @@
 export function Footer() {
   return (
-    <footer className="mx-auto mt-10 w-full max-w-6xl px-4 pb-10 text-sm text-soft sm:px-6">
-      <div className="border-t border-edge pt-5">
+    <footer className="shell mt-6 pb-12 text-sm text-ink3">
+      <div className="border-t border-rule pt-5">
         <p>
           Built by Deniz Ege Memetoğlu{" · "}
           <a className="underline underline-offset-2" href="https://github.com/denizegememetoglu/misstep" target="_blank" rel="noreferrer">

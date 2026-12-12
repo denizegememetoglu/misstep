@@ -1,223 +1,34 @@
 @import "tailwindcss";
+@import "./fonts.css";
+@import "./styles.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-:root {
-  --paper: #f4eedf;
-  --sheet: #fffdf6;
-  --ink: #1b2130;
-  --ink-soft: #485066;
-  --rule: #cfd9ec;
-  --edge: #d9cfb8;
-  --red: #b0211b;
-  --red-bg: #fdecea;
-  --green: #1d6b40;
-  --green-bg: #e6f4ea;
-  --warn: #8a5a00;
-  --warn-bg: #fbf0d4;
-  --focus: #2457d6;
-  --btn: #1b2130;
-  --btn-ink: #fffdf6;
-  --grid: rgba(60, 90, 150, 0.09);
-  color-scheme: light;
-}
-[data-theme="dark"] {
-  --paper: #12151d;
-  --sheet: #1a1f2a;
-  --ink: #ece6d6;
-  --ink-soft: #b3b9c8;
-  --rule: #2d3548;
-  --edge: #333b4e;
-  --red: #ff8f86;
-  --red-bg: #3a1f22;
-  --green: #86dca7;
-  --green-bg: #17301f;
-  --warn: #f1c46a;
-  --warn-bg: #35290f;
-  --focus: #8db4ff;
-  --btn: #ece6d6;
-  --btn-ink: #12151d;
-  --grid: rgba(150, 175, 230, 0.07);
-  color-scheme: dark;
-}
-
 @theme inline {
   --color-paper: var(--paper);
-  --color-sheet: var(--sheet);
+  --color-surface: var(--surface);
   --color-ink: var(--ink);
-  --color-soft: var(--ink-soft);
-  --color-rule: var(--rule);
+  --color-ink2: var(--ink-2);
+  --color-ink3: var(--ink-3);
   --color-edge: var(--edge);
+  --color-rule: var(--rule);
   --color-red: var(--red);
-  --color-redbg: var(--red-bg);
+  --color-redwash: var(--red-wash);
   --color-green: var(--green);
-  --color-greenbg: var(--green-bg);
-  --color-warn: var(--warn);
-  --color-warnbg: var(--warn-bg);
-  --color-btn: var(--btn);
-  --color-btnink: var(--btn-ink);
-  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --color-greenwash: var(--green-wash);
+  --color-amber: var(--amber);
+  --color-amberwash: var(--amber-wash);
+  /* aliases kept so older components keep working */
+  --color-sheet: var(--surface);
+  --color-soft: var(--ink-2);
+  --color-warn: var(--amber);
+  --color-warnbg: var(--amber-wash);
+  --color-redbg: var(--red-wash);
+  --color-greenbg: var(--green-wash);
+  --color-btn: var(--ink);
+  --color-btnink: var(--surface);
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
-}
-
-html {
-  background: var(--paper);
-}
-body {
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
-  background-color: var(--paper);
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 28px 28px;
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-}
-
-:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.sheet {
-  background: var(--sheet);
-  border: 1px solid var(--edge);
-  border-radius: 14px;
-  box-shadow: 0 1px 0 var(--edge), 0 10px 24px -18px rgba(20, 25, 40, 0.35);
-}
-
-/* notebook: red margin rule on the step editor, thin rules between rows */
-.notebook {
-  position: relative;
-}
-.notebook::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 52px;
-  width: 2px;
-  background: color-mix(in srgb, var(--red) 45%, transparent);
-  pointer-events: none;
-}
-.notebook > ol > li + li {
-  border-top: 1px solid var(--rule);
-}
-
-/* hand-drawn red pen scribble under the wrong line */
-.redpen-underline {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='8' viewBox='0 0 60 8'%3E%3Cpath d='M0 5 Q 7 0 15 4 T 30 4 T 45 4 T 60 3' fill='none' stroke='%23c4271f' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: repeat-x;
-  background-position: 0 100%;
-  background-size: 60px 8px;
-  padding-bottom: 6px;
-}
-[data-theme="dark"] .redpen-underline {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='8' viewBox='0 0 60 8'%3E%3Cpath d='M0 5 Q 7 0 15 4 T 30 4 T 45 4 T 60 3' fill='none' stroke='%23ff8f86' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
-}
-
-.redpen-circle {
-  border: 2.5px solid var(--red);
-  border-radius: 14px 18px 12px 20px / 18px 12px 20px 14px;
-  transform: rotate(-0.25deg);
-}
-
-.hand {
-  font-family: var(--font-hand);
-  font-weight: 600;
-}
-
-.katex {
-  font-size: 1.12em;
-}
-
-@keyframes pen-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) rotate(-1deg);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.pen-in {
-  animation: pen-in 0.35s ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-dialog::backdrop {
-  background: rgba(10, 14, 24, 0.55);
-}
-dialog {
-  color: var(--ink);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 44px;
-  padding: 0.5rem 1.1rem;
-  border-radius: 10px;
-  font-weight: 600;
-  background: var(--btn);
-  color: var(--btn-ink);
-  border: 2px solid var(--btn);
-  cursor: pointer;
-  transition: transform 0.12s ease;
-}
-.btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-}
-.btn:disabled {
-  opacity: 0.65;
-  cursor: progress;
-}
-.btn-ghost {
-  background: transparent;
-  color: var(--ink);
-  border: 2px solid var(--edge);
-}
-.btn-sm {
-  min-height: 36px;
-  padding: 0.25rem 0.7rem;
-  font-size: 0.875rem;
-}
-.field {
-  width: 100%;
-  min-height: 44px;
-  padding: 0.5rem 0.7rem;
-  border-radius: 8px;
-  border: 1.5px solid var(--edge);
-  background: var(--sheet);
-  color: var(--ink);
-  font: inherit;
-}
-.sr-only-live {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

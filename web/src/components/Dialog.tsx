@@ -25,11 +25,11 @@ export function Dialog({ open, onClose, title, children, wide }: Props) {
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
-      className={`sheet m-auto w-[calc(100%-1.5rem)] ${wide ? "max-w-3xl" : "max-w-lg"} p-0 backdrop:backdrop-blur-[2px]`}
+      className={`sheet m-auto w-[calc(100%-1.5rem)] ${wide ? "max-w-2xl" : "max-w-lg"} p-0`}
     >
       <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-7">
         <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 className="font-display text-2xl font-semibold">{title}</h2>
+          <h2 className="h-section">{title}</h2>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={`Close ${title}`}>
             Close
           </button>

@@ -13,13 +13,42 @@ npm run dev        # syncs the engine, then Vite on http://localhost:5173/
 npm run build      # sync + tsc --noEmit + vite build  (base /misstep/, override with BASE_PATH)
 npm run preview    # serve dist/
 npm test           # Vitest unit tests (step reducer, keyboard helpers, result mapping)
-npm run e2e        # Playwright (Chromium headless): builds with BASE_PATH=/, starts vite preview on :4173
+npm run e2e        # Playwright (Chromium headless; E2E_BROWSER=firefox for Firefox): builds with BASE_PATH=/, starts vite preview on :4173
 npm run sync       # only copy engine + data into public/
 ```
 
 First load downloads Pyodide and SymPy from jsDelivr (pinned `v314.0.8`, SymPy 1.14.0), so the e2e
 tests wait up to 150 s for the engine. Screenshots land in `web/test-results/` (`home.png`, `checked.png`,
 `redpen.png`, dark and mobile variants). `E2E_PORT` changes the preview port.
+
+## Share links
+
+"Copy link to this attempt" puts the problem and the student's lines in the URL hash: `#s1=<base64url(JSON)>`
+(`src/lib/share.ts`). `s1` is the format version. The JSON is `{"i": "<bank id>", "l": [lines]}` for a bank
+problem or `{"t": "<type>", "e": "<expression or equation>", "l": [lines]}` for a custom problem. Limits: 20 lines,
+300 characters each; unknown versions, unknown ids and malformed payloads are ignored silently.
+
+Opening a link pre-fills the problem and every line and **checks automatically once the engine is ready**, so the
+recipient lands on the verdict ("look at line 3"). The hash is removed from the address bar after it is applied, so edits and
+refreshes start clean. Links are relative to https://denizegememetoglu.github.io/misstep/ :
+
+- Chain rule, forgot the inner derivative (red pen on line 2): `/#s1=eyJpIjoiZGVyaXYtY2hhaW4tMDIiLCJsIjpbImNvcygzeF4yKSAqIGQvZHgoM3heMikiLCJjb3MoM3heMikiXX0`
+- Power rule, last term dropped: `/#s1=eyJpIjoiZGVyaXYtcG93ZXItMDEiLCJsIjpbImQvZHgoeF41KSAtIDMgZC9keCh4XjIpICsgNCBkL2R4KHgpIiwiNXheNCAtIDZ4Il19`
+- Lost a solution by dividing by x: `/#s1=eyJpIjoiZXEtcXVhZC0wMiIsImwiOlsieF4yID0gNXgiLCJ4ID0gNSJdfQ`
+- A correct solution that goes green: `/#s1=eyJpIjoiZGVyaXYtY2hhaW4tMDIiLCJsIjpbImNvcygzeF4yKSAqIGQvZHgoM3heMikiLCJjb3MoM3heMikgKiA2eCIsIjZ4IGNvcygzeF4yKSJdfQ`
+
+## Robustness and polish
+
+- Load failure (offline, CDN blocked, hung download after 150 s): amber banner with a "Try again" button that restarts the
+  worker without reloading the page (`EngineClient.retry`). Typing keeps working meanwhile.
+- KaTeX is lazy-loaded (`MathView`), so first paint ships about 275 kB of JS (86 kB gzip) plus a separate 259 kB KaTeX chunk.
+- Keyboard: the skip link focuses the first line; the problem list is one tab stop (arrow keys, Home, End); Enter, Backspace on an
+  empty line, Alt+arrows and Ctrl+Enter work in the editor. "Open the syntax guide" on an unparseable result opens the cheat
+  sheet and focuses it. The left panel is sticky only on viewports at least 780 px tall.
+- Meta: favicon (`public/favicon.svg`), description, theme-color, Open Graph and Twitter tags using `public/og.png`
+  (copy of `docs/assets/cover.png`, absolute URL https://denizegememetoglu.github.io/misstep/og.png).
+- QA: see `docs/QA_WEB.md`; `scripts/qa-walkthrough.mjs` and `scripts/qa-sweep.mjs` are the manual drivers
+  (`QA_URL=http://127.0.0.1:<port>/ node scripts/qa-sweep.mjs [firefox]` against `vite preview`).
 
 ## Worker bridge
 
@@ -56,25 +85,32 @@ endpoint. Settings live in `localStorage` (`misstep.ai.v1`) and requests go only
 
 ## Design notes
 
-- Identity: notebook paper (graph grid, red margin rule), ink-dark text, one red pen. Red is reserved for the
-  first wrong line (hand-drawn circle, handwritten margin label, diagnosis card). Parse problems use an amber
-  tone so they never look like a math mistake. Valid lines get a green check plus the words "looks right".
-- Type: Fraunces (display), Inter (UI), JetBrains Mono (input), Caveat (pen annotations); system fallbacks.
+Full rationale, tokens and contrast ratios live in `docs/DESIGN.md`. In short:
+
+- Identity: "margin notes". One notebook page with a red margin rule, ink-blue text, and one red pen used only for the
+  first wrong line and its note. Parse problems use amber so they never look like a math mistake. No grid background.
+- Feedback sits under the wrong line (`LineNote`): mistake name in handwriting, short explanation, a 3-rung hint ladder
+  (the next rung unlocks two seconds after the last one is shown), and an optional "say it in your own words" prompt.
+- Type (self-hosted, latin subset, `font-display: swap`): Fraunces (problem and headings), Inter (UI), JetBrains Mono
+  (input), Caveat (margin notes only).
+- Math keys under the notebook insert at the caret; on touch devices they dock above the soft keyboard (visualViewport).
+  `lib/normalize.ts` rewrites unicode input (x², ×, ÷, −, π, √) as you type.
+- Mistake journal (`lib/journal.ts`, `JournalDialog`): localStorage `misstep.journal.v1`, 4-box schedule (1, 3, 7, 14 days),
+  similar-problem suggestion, never a modal. Solved problems: `misstep.solved.v1`. Easier-reading toggle: `misstep.easy`.
 - Themes: light and dark via CSS variables on `html[data-theme]`, persisted, default from `prefers-color-scheme`.
 - Motion is tiny and disabled under `prefers-reduced-motion`.
-- Accessibility: landmarks (`header`, `main`, `footer`, labelled sections), labelled inputs, native `<dialog>`
-  for modals (focus trap, Esc), an `aria-live="polite"` region announcing results ("Line 2 looks wrong: missing
-  chain rule"), meaning never carried by color alone, KaTeX wrapped in `role="img"` with the plain text as
-  `aria-label`, 44 px touch targets, responsive to 360 px. axe-core (WCAG 2.0/2.1 A and AA) runs in the e2e
-  suite in both themes, including the checked state.
+- Accessibility: landmarks, labelled inputs, native `<dialog>` for the problem sheet, journal and dialogs (focus trap, Esc),
+  an `aria-live="polite"` region ("Line 2 looks wrong: missing chain rule"), meaning never carried by color alone,
+  KaTeX wrapped in `role="img"` with the plain text as `aria-label`, 44 px touch targets on touch devices,
+  responsive to 360 px. axe-core runs in the e2e suite in both themes.
 
 ## Layout of `web/src`
 
 ```
 engine/   types.ts (contract types), worker.ts, client.ts
-lib/      steps.ts (reducer), keys.ts, view.ts (result to view), data.ts, hooks.ts
+lib/      steps.ts (reducer), keys.ts, view.ts (result to view), journal.ts, normalize.ts, data.ts, hooks.ts
 ai/       provider.ts, prompts.ts
-components/  Header, ProblemPanel, StepEditor, Results, ChatPanel, ScanButton, SettingsDialog, HowItWorks, ...
+components/  TopBar, ProblemHeader, ProblemSheet, Notebook, LineNote, Verdict, JournalDialog, ChatPanel, ScanButton, ...
 ```
 
 The e2e `redpen.spec.ts` swaps `check_solution` for a deterministic fake (by rewriting `api.py` in flight) so the

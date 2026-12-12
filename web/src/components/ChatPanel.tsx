@@ -36,8 +36,8 @@ export function ChatPanel({ settings, problem, lines, result, onOpenSettings }: 
 
   if (!isConfigured(settings)) {
     return (
-      <div className="rounded-2xl border-2 border-dashed border-edge p-4">
-        <p className="font-semibold">Talk it through <span className="text-sm font-normal text-soft">(optional, bring your own key)</span></p>
+      <div className="rounded-[10px] border border-rule bg-surface p-4">
+        <p className="m-0 font-semibold">Talk it through <span className="text-sm font-normal text-ink2">(optional, bring your own key)</span></p>
         <p className="mt-1 text-sm text-soft">Chat with a Socratic tutor that is not allowed to give the answer. Off until you add a key.</p>
         <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={onOpenSettings}>
           Set up AI
@@ -77,7 +77,7 @@ export function ChatPanel({ settings, problem, lines, result, onOpenSettings }: 
   }
 
   return (
-    <div className="rounded-2xl border-2 border-edge bg-sheet p-4" data-testid="chat-panel">
+    <div className="rounded-[10px] border border-rule bg-surface p-4" data-testid="chat-panel">
       <p className="font-semibold">
         Talk it through <span className="text-sm font-normal text-soft">(optional, uses your key)</span>
       </p>

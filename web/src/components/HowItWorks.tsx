@@ -9,9 +9,9 @@ const PANELS = [
 export function HowItWorks({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} title="How it works" wide>
-      <ol className="grid gap-4 sm:grid-cols-3">
+      <ol className="m-0 grid list-none gap-5 p-0 sm:grid-cols-3">
         {PANELS.map((p) => (
-          <li key={p.n} className="rounded-xl border border-edge p-4">
+          <li key={p.n} className="border-t border-rule pt-3">
             <span className="hand text-3xl text-red" aria-hidden="true">
               {p.n}
             </span>

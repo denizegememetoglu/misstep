@@ -49,12 +49,20 @@ export function ScanButton({ settings, onOpenSettings, onLines }: Props) {
     <>
       <button
         type="button"
-        className="btn btn-ghost btn-sm"
+        className="btn btn-text btn-sm"
         disabled={busy}
         onClick={() => (isConfigured(settings) ? input.current?.click() : onOpenSettings())}
         title={isConfigured(settings) ? undefined : "Needs your own API key (optional)"}
       >
-        <CameraIcon width={16} height={16} /> {busy ? "Reading photo…" : "Scan handwritten work (beta)"}
+        <CameraIcon width={16} height={16} />{" "}
+        {busy ? (
+          "Reading photo…"
+        ) : (
+          <>
+            <span className="sm:hidden">Scan</span>
+            <span className="hidden sm:inline">Scan handwritten work (beta)</span>
+          </>
+        )}
       </button>
       <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-label="Photo of handwritten work" onChange={(e) => void onFile(e.target.files?.[0])} />
       {msg && (
