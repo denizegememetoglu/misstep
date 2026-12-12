@@ -455,10 +455,11 @@ _FACT_LIT = re.compile(r"(\d+)\s*!(?!=)")
 _GROUP_FACT = re.compile(r"\)\s*!(?!=)")
 
 
-def _nested_factorial_too_big(s: str) -> bool:
+def _nested_factorial_too_big(s: str, var: str, allow_integrals: bool) -> bool:
     """(7!)! or ((4!)!)!: the parser computes factorials of factorials itself, even unevaluated, so
-    check_size never sees them. A factorial of a bracket that holds another factorial is allowed only
-    when the inside is one small literal factorial, such as (3!)! = 720."""
+    check_size never sees them. For a factorial of a bracket that holds another factorial, the inside
+    is read on its own first and must stay under MAX_FACTORIAL, so (3!)! = 720 and (3! + 1)! still
+    work. Brackets are met innermost first, so an inside read here never holds a refused one."""
     for m in _GROUP_FACT.finditer(s):
         depth, j = 0, m.start()
         while j >= 0:
@@ -472,8 +473,12 @@ def _nested_factorial_too_big(s: str) -> bool:
         inner = s[j + 1:m.start()]
         if "!" not in inner.replace("!=", ""):
             continue
-        lit = re.fullmatch(r"\s*(\d{1,6})\s*!\s*", inner)
-        if not lit or math.lgamma(int(lit.group(1)) + 1) > math.log(MAX_FACTORIAL):
+        try:
+            tree = _parse_unevaluated(inner, var, allow_integrals)
+        except Exception:
+            continue  # the parse of the whole line reports it
+        d = _digits(tree)
+        if d is not None and _size_bound(tree, d) > MAX_FACTORIAL:
             return True
     return False
 _MAY_GROW = re.compile(r"\^|\*\*|!")
@@ -579,7 +584,7 @@ def parse_math(text: str, var: str = "x", evaluate_derivatives: bool = False,
     for m in _FACT_LIT.finditer(s):
         if len(m.group(1)) > 6 or int(m.group(1)) > MAX_FACTORIAL:
             raise ParseError(_TOO_BIG)
-    if _nested_factorial_too_big(s):
+    if _nested_factorial_too_big(s, var, allow_integrals):
         raise ParseError(_TOO_BIG)
     grow = _MAY_GROW.search(s) is not None
     try:
