@@ -21,6 +21,8 @@ def custom(kind, text):
     ("integral", "1/(x^2+1)", [r"\tan^{-1} x + C"], "correct"),
     ("integral", "1/(x^2+1)", [r"\tan^{-1}(x) + C"], "correct"),
     ("integral", "1/sqrt(1-x^2)", [r"\sin^{-1}(x) + C"], "correct"),
+    ("integral", "1/sqrt(x^2+1)", [r"\sinh^{-1}(x) + C"], "correct"),
+    ("integral", "-1/(x^2+1)", [r"\cot^{-1} x + C"], "correct"),
     ("derivative", "acos(x)", [r"-\frac{1}{\sqrt{1-x^2}}"], "correct"),
     ("integral", "1/(x^2+1)", [r"\tan^{-1} x^{2} + C"], "incorrect"),
     ("derivative", "x^3", [r"\frac{d}{dx}\left(x^3\right) = 3x^2"], "correct"),
@@ -60,3 +62,11 @@ def test_preview_renders_pasted_latex():
 
 def test_clean_line_reads_latex_and_answer_words():
     assert clean_line(r"Answer: $\frac{x^2}{2} + C$.") == "((x^2)/(2)) + C"
+
+
+def test_inverse_reciprocal_and_hyperbolic_names_are_not_powers():
+    from misstep_engine.parse import latex_to_plain
+    assert "arcsec" in latex_to_plain(r"\sec^{-1} x + C")
+    assert "arccsc" in latex_to_plain(r"\csc^{-1}(x)")
+    assert "asinh" in latex_to_plain(r"\sinh^{-1}(x) + C")
+    assert "atanh" in latex_to_plain(r"\tanh^{-1} x")

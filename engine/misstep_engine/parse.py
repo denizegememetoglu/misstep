@@ -43,6 +43,9 @@ _FUNCS = {
     "sec": sp.sec, "csc": sp.csc, "cot": sp.cot,
     "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
     "arcsin": sp.asin, "arccos": sp.acos, "arctan": sp.atan,
+    "asec": sp.asec, "acsc": sp.acsc, "acot": sp.acot,
+    "arcsec": sp.asec, "arccsc": sp.acsc, "arccot": sp.acot,
+    "asinh": sp.asinh, "acosh": sp.acosh, "atanh": sp.atanh,
     "sinh": sp.sinh, "cosh": sp.cosh, "tanh": sp.tanh,
     "exp": sp.exp, "ln": sp.log, "log": sp.log,
     "log10": lambda a: sp.log(a, 10),
@@ -191,7 +194,8 @@ def latex_to_plain(text: str) -> str:
     s = re.sub(r"\\(?:emptyset|varnothing)(?![A-Za-z])", "∅", s)
     s = re.sub(r"\\(?:lvert|rvert|vert|mid)(?![A-Za-z])", "|", s)
     # \tan^{-1} x is arctan x (as chat models write it), not 1/tan x
-    s = re.sub(r"\\(sin|cos|tan)\s*\^\s*\{\s*-\s*1\s*\}", r" arc\1 ", s)
+    s = re.sub(r"\\(sin|cos|tan|sec|csc|cot)\s*\^\s*\{\s*-\s*1\s*\}", r" arc\1 ", s)
+    s = re.sub(r"\\(sinh|cosh|tanh)\s*\^\s*\{\s*-\s*1\s*\}", r" a\1 ", s)
     s = re.sub(r"\\(%s)(?![A-Za-z])" % _LATEX_NAMES, r" \1 ", s)
     # literal set braces survive (\\{2, -2\\}, or a list after ∈, = or a colon); grouping braces become brackets
     s = s.replace("\\{", "\x00").replace("\\}", "\x01")
