@@ -12,7 +12,7 @@ from . import equations as eqs
 from . import hints as H
 from . import numeric as nm
 from .diagnose import GENERIC_SLIPS, Diag, algebra_diagnosis, dropped_from_sum, factor_sign_diag, make, rule_diagnosis, unknown
-from .parse import ParseError, normalize, parse_math, to_latex
+from .parse import ParseError, clean_line, normalize, parse_math, to_latex
 from .printer import fmt
 from .problem import Prob, is_finished, load_problem
 from .spoiler import spoiler_check
@@ -52,6 +52,7 @@ def _lhs_restates(pr: Prob, lhs: str) -> bool:
 def strip_prefix(text: str, pr: Prob) -> str:
     """Remove labels such as ``f'(x) =``, ``dy/dx =``, ``F(x) =``, ``∫...dx =``, a leading ``=``
     and a left side that restates the problem. Raises ParseError for other equations."""
+    text = clean_line(text)
     m = _INT_PREFIX.match(text) if pr.type == "integral" else None
     if m:
         text = m.group(2)
@@ -268,7 +269,7 @@ def _check_solve_steps(pr: Prob, steps: List[str], out: List[dict], state: dict)
             out.append(_step(i, text, "", "not_checked", "Empty line (ignored)."))
             continue
         try:
-            line = eqs.parse_solve_line(text, pr.var)
+            line = eqs.parse_solve_line(clean_line(text), pr.var)
         except ParseError as exc:
             out.append(_step(i, text, "", "unparseable", str(exc)))
             err = ("unparseable", i, str(exc))

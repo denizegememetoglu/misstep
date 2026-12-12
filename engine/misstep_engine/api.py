@@ -7,7 +7,7 @@ import re
 import sympy as sp
 
 from .check import check_solution as _check_solution
-from .parse import ParseError, normalize, parse_equation, parse_math, to_latex
+from .parse import ParseError, clean_line, normalize, parse_equation, parse_math, to_latex
 from .spoiler import spoiler_check as _spoiler_check
 
 VERSION = "1.1.0"
@@ -19,7 +19,7 @@ def engine_info() -> dict:
 
 def latex_preview(text: str, var: str = "x") -> dict:
     try:
-        s = normalize(text or "")
+        s = normalize(clean_line(text or ""))
         m = re.match(r"^\s*(?:[fgyhFGY]\s*'?\s*(?:\(\s*[a-zA-Z]\s*\))?|d\s*[yf]\s*/\s*d\s*[a-z])\s*=\s*(.+)$", s)
         if m:
             s = m.group(1)

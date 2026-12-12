@@ -118,6 +118,30 @@ def normalize(text: str) -> str:
     return s
 
 
+_LEAD_WORDS = re.compile(
+    r"^\s*(?:(?:final\s+answer|answer|ans|solution)\s*:|(?:so|thus|hence|therefore|then)\b[\s,:]*|=>|⇒|→|->|∴)\s*",
+    re.IGNORECASE,
+)
+
+
+def clean_line(text: str) -> str:
+    """Drop words and marks a student may type around the math on a solution line: a leading
+    ``Answer:``, ``so``, ``therefore``, ``=>`` or ``∴`` and a sentence-ending period.
+
+    Only for student lines and the line preview. The spoiler guard reads model replies with its
+    own extraction and does not use this."""
+    s = str(text)
+    for _ in range(3):
+        t = _LEAD_WORDS.sub("", s, count=1)
+        if t == s:
+            break
+        s = t
+    s = s.rstrip()
+    if s.endswith(".") and not s.endswith(".."):
+        s = s[:-1].rstrip()
+    return s
+
+
 def _find_matching(s: str, open_idx: int) -> int:
     depth = 0
     for i in range(open_idx, len(s)):
